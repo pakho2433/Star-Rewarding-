@@ -1114,11 +1114,11 @@ export default function Spark() {
                 )}
                 {view === "students" && (
                   <>
-                    <section className="panel class-panel" aria-label={t("班別", "Classes")}>
+                    <section className="panel class-panel" aria-label={t("班別／組別", "Classes / groups")}>
                       <div className="section-heading">
                         <div>
-                          <h2>{t("班別", "Classes")}</h2>
-                          <p>{data.classes?.length ?? 0} {t("個已建立班別", "classes created")}</p>
+                          <h2>{t("班別／組別", "Classes / groups")}</h2>
+                          <p>{data.classes?.length ?? 0} {t("個已建立班別／組別", "classes / groups created")}</p>
                         </div>
                         <GraduationCap size={24} />
                       </div>
@@ -1126,7 +1126,7 @@ export default function Spark() {
                         {["all", ...(data.classes ?? [])].map((c) => (
                           <button key={c} className={"class-filter " + (filterClass === c ? "active" : "")}
                             aria-pressed={filterClass === c} onClick={() => setFilterClass(c)}>
-                            <strong>{c === "all" ? t("全部班別", "All classes") : c}</strong>
+                            <strong>{c === "all" ? t("全部班別／組別", "All classes / groups") : c}</strong>
                             <span>{data.students.filter((s) => c === "all" || s.class === c).length} {t("位學生", "students")}</span>
                           </button>
                         ))}
@@ -1138,8 +1138,8 @@ export default function Spark() {
                         <input
                           aria-label={t("搜尋學生", "Search students")}
                           placeholder={t(
-                            "搜尋姓名或班別",
-                            "Search name or class",
+                            "搜尋姓名、班別或組別",
+                            "Search name, class or group",
                           )}
                           value={query}
                           onChange={(e) => setQuery(e.target.value)}
@@ -1187,8 +1187,8 @@ export default function Spark() {
                     {visibleStudents.length === 0 && (
                       <div className="panel empty spacious">
                         <Users size={30} />
-                        <h2>{query ? t("找不到符合的學生", "No matching students") : t("此班別暫時沒有學生", "This class has no students yet")}</h2>
-                        <p>{t("班別已建立，可稍後加入學生。", "The class is ready for students to be added.")}</p>
+                        <h2>{query ? t("找不到符合的學生", "No matching students") : t("此班別／組別暫時沒有學生", "This class / group has no students yet")}</h2>
+                        <p>{t("班別／組別已建立，可稍後加入學生。", "The class / group is ready for students to be added.")}</p>
                       </div>
                     )}
                   </>
