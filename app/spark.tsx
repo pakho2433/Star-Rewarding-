@@ -554,6 +554,8 @@ export default function Spark() {
               zh:
                 (
                   {
+                    "p5-bk5a-grammar-quantifiers": "BK 5A · 數量詞",
+                    "p5-bk5a-grammar-sequence": "BK 5A · 步驟連接詞",
                     "p5-bk5a-ch5-match": "BK 5A Ch.5 · 圖片配對",
                     "p5-bk5a-ch5-spell": "BK 5A Ch.5 · 看圖串字",
                     "p5-bk5a-ch5-cloze": "BK 5A Ch.5 · 圖片提示填空",
@@ -572,6 +574,8 @@ export default function Spark() {
               en:
                 (
                   {
+                    "p5-bk5a-grammar-quantifiers": "BK 5A · Quantifiers",
+                    "p5-bk5a-grammar-sequence": "BK 5A · Adverbs of sequence",
                     "p5-bk5a-ch5-match": "BK 5A Ch.5 · Read and match",
                     "p5-bk5a-ch5-spell": "BK 5A Ch.5 · Photo and spelling",
                     "p5-bk5a-ch5-cloze": "BK 5A Ch.5 · Picture-aided blanks",
@@ -1019,8 +1023,8 @@ export default function Spark() {
                           )
                         : view === "study"
                           ? t(
-                              "完成所屬年級的英文時態及詞彙練習，累積學習積分。",
-                              "Practise English tenses and vocabulary for your year group and earn learning points.",
+                              "完成所屬年級的英文時態、詞彙及文法練習，累積學習積分。",
+                              "Practise English tenses, vocabulary and grammar for your year group and earn learning points.",
                             )
                           : view === "gifts"
                             ? t(

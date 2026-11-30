@@ -1,0 +1,341 @@
+.grammar-unit {
+  margin: 28px 0;
+  padding: 28px;
+  border: 1px solid #e6d6f7;
+  border-radius: 28px;
+  background: linear-gradient(130deg, #fff4cf, #fff0f5 52%, #eafaf5);
+}
+.grammar-unit h3 {
+  font-size: 25px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  color: #705080;
+}
+.grammar-unit > p {
+  color: #806d91;
+  margin-bottom: 24px;
+}
+.grammar-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.grammar-cards article {
+  background: #ffffffdc;
+  border: 1px solid #eee1ee;
+  border-radius: 23px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.grammar-card-icon {
+  font-size: 38px;
+  background: #fff4d7;
+  border-radius: 17px;
+  padding: 10px 15px;
+}
+.grammar-cards article:nth-child(2) .grammar-card-icon {
+  background: #e6f6ed;
+}
+.grammar-cards small {
+  align-self: flex-end;
+  color: #82718c;
+  margin-top: -24px;
+  margin-bottom: 26px;
+}
+.grammar-cards h4 {
+  font-size: 21px;
+  margin: 12px 0;
+}
+.grammar-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.grammar-tags span {
+  background: #f2eafd;
+  border-radius: 9px;
+  padding: 5px 9px;
+  font-size: 13px;
+  color: #795ba0;
+}
+.grammar-cards p {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #7d7088;
+}
+.grammar-card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 18px;
+}
+.grammar-card-bottom > span {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #927444;
+}
+.grammar-practice-heading {
+  margin: 28px 0 20px;
+}
+.grammar-practice-heading h2 {
+  outline: none;
+  font-size: 28px;
+  margin: 10px 0;
+}
+.grammar-note {
+  background: #fff9de;
+  border: 1px solid #f0dfab;
+  border-radius: 17px;
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.grammar-note summary {
+  cursor: pointer;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.grammar-note ul {
+  padding-left: 22px;
+}
+.grammar-note li {
+  margin: 7px 0;
+}
+.grammar-progress {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 22px 0;
+  font-size: 13px;
+}
+.grammar-progress progress {
+  flex: 1;
+  accent-color: #a17bd7;
+  height: 9px;
+}
+.grammar-question {
+  background: #fff;
+  border: 1px solid #e7d7f9;
+  padding: 26px;
+  border-radius: 24px;
+}
+.grammar-question-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #9873c2;
+  font-size: 14px;
+}
+.grammar-quantity {
+  background: #fff5e5;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: 22px;
+  margin: 22px 0;
+}
+.grammar-quantity > span {
+  font-size: 38px;
+  letter-spacing: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.grammar-quantity b {
+  font-size: 14px;
+  color: #97703f;
+}
+.grammar-sentence {
+  font-size: 23px;
+  line-height: 1.9;
+  margin: 25px 0;
+  color: #5e4774;
+}
+.grammar-blank {
+  display: inline-block;
+  min-width: 85px;
+  background: #f0e5ff;
+  color: #8654b1;
+  border-radius: 8px;
+  padding: 0 8px;
+  margin: 0 3px;
+  border-bottom: 3px solid #b69cdb;
+}
+.grammar-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.grammar-options button {
+  border: 2px solid #e7d8f6;
+  border-radius: 14px;
+  background: #faf6ff;
+  color: #755794;
+  padding: 13px 22px;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  min-height: 48px;
+}
+.grammar-options button.selected {
+  background: #e5d4ff;
+  border-color: #ab7bdf;
+  color: #5a387d;
+  box-shadow: 0 3px 0 #cfb5ea;
+}
+.grammar-options button:focus-visible {
+  outline: 3px solid #b28cda;
+  outline-offset: 3px;
+}
+.grammar-options button:disabled {
+  cursor: default;
+}
+.grammar-recipe {
+  border-radius: 17px;
+  background: #eef9f4;
+  padding: 20px;
+  margin-top: 20px;
+}
+.grammar-recipe h3 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  color: #527969;
+}
+.grammar-recipe ol {
+  padding-left: 28px;
+  margin: 0;
+}
+.grammar-recipe li {
+  padding: 8px 12px;
+  line-height: 1.6;
+  color: #6c8378;
+}
+.grammar-recipe li.current {
+  background: #d8f0e2;
+  color: #3f6b54;
+  border-radius: 9px;
+  font-weight: 750;
+}
+.grammar-navigation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 24px 0;
+}
+.grammar-navigation > span {
+  font-size: 13px;
+  color: #967da6;
+}
+.grammar-submit {
+  background: #f5effd;
+  border-radius: 19px;
+  padding: 22px;
+  text-align: center;
+}
+.grammar-submit p {
+  font-size: 13px;
+  color: #8d789d;
+  line-height: 1.8;
+}
+.grammar-score {
+  background: linear-gradient(130deg, #fff4cc, #eeebff);
+  padding: 30px;
+  text-align: center;
+  border-radius: 24px;
+  margin: 24px 0;
+}
+.grammar-score > svg {
+  color: #9d77cd;
+}
+.grammar-score h3 {
+  font-size: 32px;
+  margin: 12px;
+}
+.grammar-score strong {
+  color: #a77b29;
+  font-size: 24px;
+}
+.grammar-feedback {
+  display: grid;
+  gap: 15px;
+  margin: 24px 0;
+}
+.grammar-feedback article {
+  padding: 22px;
+  border-radius: 18px;
+  border: 1px solid #e7ddf2;
+  border-left: 5px solid #a7d8bb;
+  background: white;
+}
+.grammar-feedback article.incorrect {
+  border-left-color: #e8aaa3;
+}
+.grammar-feedback h4 {
+  margin: 12px 0;
+  font-size: 18px;
+  line-height: 1.7;
+}
+.grammar-feedback p {
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 7px 0;
+}
+.grammar-feedback small {
+  color: #9b82ac;
+}
+@media (max-width: 700px) {
+  .grammar-unit {
+    padding: 20px 16px;
+  }
+  .grammar-cards {
+    grid-template-columns: 1fr;
+  }
+  .grammar-cards article {
+    padding: 20px;
+  }
+  .grammar-unit h3 {
+    font-size: 21px;
+  }
+  .grammar-card-bottom {
+    flex-wrap: wrap;
+  }
+  .grammar-question {
+    padding: 20px 16px;
+  }
+  .grammar-sentence {
+    font-size: 20px;
+  }
+  .grammar-options {
+    gap: 8px;
+  }
+  .grammar-options button {
+    padding: 10px 14px;
+  }
+  .grammar-recipe {
+    padding: 16px 10px;
+  }
+  .grammar-recipe li {
+    padding: 7px;
+  }
+  .grammar-navigation .button {
+    padding: 10px;
+  }
+  .grammar-quantity > span {
+    font-size: 29px;
+    letter-spacing: 2px;
+  }
+}

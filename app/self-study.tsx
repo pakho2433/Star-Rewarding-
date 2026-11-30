@@ -14,6 +14,11 @@ import {
   Trophy,
 } from "lucide-react";
 import "./self-study.css";
+import GrammarPractice, {
+  GrammarUnit,
+  type GrammarAttempt,
+  type GrammarResult,
+} from "./grammar-practice";
 import VocabularyPractice, {
   VocabularyUnit,
   type VocabularyAttempt,
@@ -83,8 +88,8 @@ export type StudySummary = {
   }[];
 };
 export type StudyResponse = {
-  studyAttempt?: Attempt | VocabularyAttempt;
-  studyResult?: Result | VocabularyResult;
+  studyAttempt?: Attempt | VocabularyAttempt | GrammarAttempt;
+  studyResult?: Result | VocabularyResult | GrammarResult;
 };
 type Props = {
   summary: StudySummary;
@@ -96,6 +101,7 @@ type Props = {
 export default function SelfStudy({ summary, lang, busy, action }: Props) {
   const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
   const [vocabulary, setVocabulary] = useState<VocabularyAttempt | null>(null);
+  const [grammar, setGrammar] = useState<GrammarAttempt | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [answers, setAnswers] = useState<Choice[]>([]);
   const [index, setIndex] = useState(0);
@@ -138,6 +144,12 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
       if (r?.studyAttempt) {
         const a = r.studyAttempt;
         setLevel(a.level);
+        if (a.family === "grammar") {
+          setGrammar(a);
+          setAttempt(null);
+          setResult(null);
+          return;
+        }
         if (a.family === "vocabulary") {
           setVocabulary(a);
           setAttempt(null);
@@ -169,7 +181,11 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
     };
     try {
       const r = await action(submission.current);
-      if (r?.studyResult && r.studyResult.family !== "vocabulary") {
+      if (
+        r?.studyResult &&
+        r.studyResult.family !== "vocabulary" &&
+        r.studyResult.family !== "grammar"
+      ) {
         setResult(r.studyResult);
         setAttempt(null);
         submission.current = null;
@@ -208,6 +224,20 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
       )}
     </p>
   );
+  if (grammar)
+    return (
+      <GrammarPractice
+        key={grammar.id}
+        initialAttempt={grammar}
+        lang={lang}
+        busy={busy}
+        action={action}
+        onBack={() => {
+          setGrammar(null);
+          focusHeading();
+        }}
+      />
+    );
   if (vocabulary)
     return (
       <VocabularyPractice
@@ -239,8 +269,8 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
           </h2>
           <p>
             {t(
-              "找出時間線索，讓每個句子用對時態。",
-              "Find the time clue. Make every tense click.",
+              "練習時態、詞彙和文法，讓英文每天進步。",
+              "Explore tenses, vocabulary and grammar, a little each day.",
             )}
           </p>
         </div>
@@ -338,10 +368,10 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
                   {t(
                     selectedLevel === "P3"
                       ? `${selectedLevel} · ${visibleExercises.length} 組時態練習 · 每組 5 題`
-                      : `${selectedLevel} · ${visibleExercises.length} 組練習 · 時態及詞彙，逐步進階`,
+                      : `${selectedLevel} · ${visibleExercises.length} 組練習 · 時態、詞彙及文法，逐步進階`,
                     selectedLevel === "P3"
                       ? `${selectedLevel} · ${visibleExercises.length} tense exercises · 5 questions each`
-                      : `${selectedLevel} · ${visibleExercises.length} exercises · Explore tenses and vocabulary`,
+                      : `${selectedLevel} · ${visibleExercises.length} exercises · Explore tenses, vocabulary and grammar`,
                   )}
                 </p>
               </div>
@@ -352,7 +382,7 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
           )}
           <div className="study-grid">
             {visibleExercises
-              .filter((e) => e.family !== "vocabulary")
+              .filter((e) => !e.family || e.family === "tense")
               .map((e, i) => (
                 <article key={e.id} className={"study-card trail-" + i}>
                   <div className="study-card-top">
@@ -402,6 +432,12 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
             busy={locked}
             onStart={(id) => void start(id)}
           />
+          <GrammarUnit
+            exercises={visibleExercises.filter((e) => e.family === "grammar")}
+            lang={lang}
+            busy={locked}
+            onStart={(id) => void start(id)}
+          />
           <div className="panel study-how">
             <BookOpen />
             <div>
@@ -412,6 +448,14 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
                 )}
               </h3>
               {rewardRules}
+              {selectedLevel === "P5" && (
+                <p>
+                  {t(
+                    "詞彙及文法練習：每組 10 題，0–5 題正確加 0 分，6–9 題加 1 分，全對加 2 分。",
+                    "Vocabulary and grammar: 10 questions per set. 0–5 correct earns 0 points, 6–9 earns 1, and all correct earns 2.",
+                  )}
+                </p>
+              )}
               <p>
                 {t(
                   "同一練習每日最多 2 分；重做只補進步差額。全園地每日最多 10 分，達上限仍可練習。",

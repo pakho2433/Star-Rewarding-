@@ -16,7 +16,8 @@
     "test:christmas": "node tests/christmas-outfits.mjs",
     "test:study:grades": "node tests/study-grade-access.mjs",
     "test:hair": "node tests/hairstyles.mjs",
-    "test:study:cooking": "node tests/cooking-vocabulary.mjs"
+    "test:study:cooking": "node tests/cooking-vocabulary.mjs",
+    "test:study:grammar": "node tests/bk5a-grammar.mjs"
   },
   "dependencies": {
     "@zxing/browser": "0.2.1",
