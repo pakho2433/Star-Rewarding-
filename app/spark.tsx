@@ -985,8 +985,8 @@ export default function Spark() {
                           )
                         : view === "study"
                           ? t(
-                              "選擇 P3 或 P5 英文時態練習，圈出時間線索，累積學習積分。",
-                              "Choose P3 or P5 English tenses, circle the time clue and earn learning points.",
+                              "完成所屬年級的英文時態練習，圈出時間線索，累積學習積分。",
+                              "Practise English tenses for your year group, circle the time clue and earn learning points.",
                             )
                           : view === "gifts"
                             ? t(
