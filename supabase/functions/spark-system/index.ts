@@ -35,6 +35,11 @@ Deno.serve(async (req: Request) => {
     }
     if (!body || typeof body !== "object" || Array.isArray(body))
       return reply({ error: "INVALID_JSON" }, 400);
+    if (body.action === "pin_reset") {
+      const values = new Uint32Array(1);
+      do { crypto.getRandomValues(values); } while (values[0] >= 4294800000);
+      body.newPin = String(100000 + values[0] % 900000);
+    }
     let token = (req.headers.get("authorization") ?? "").replace(
       /^Bearer /,
       "",

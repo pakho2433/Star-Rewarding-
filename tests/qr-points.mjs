@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+const origin=process.env.TEST_ORIGIN??'http://127.0.0.1:5175';if(!['localhost','127.0.0.1'].includes(new URL(origin).hostname))throw Error('Use local test proxy');
+const credentials=JSON.parse(await readFile(process.env.TEST_CREDENTIALS_FILE,'utf8'));const teacher=credentials.find(c=>c.role==='teacher');let count=0;
+const check=(v,m)=>{assert.ok(v,m);count++;console.log('PASS '+m);};
+async function call(body,token){const r=await fetch(origin+'/api/system',{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()};}
+const auth=await call({action:'login',identity:teacher.id,pin:teacher.pin});assert.equal(auth.status,200);const session=auth.data.sessionToken;const student=auth.data.students.find(s=>s.id==='student-01');const other=auth.data.students.find(s=>s.id==='student-02');const balance=student.balance;
+const body={action:'scan_points',qrToken:student.token,studentId:other.id,delta:7,category:'academic',reason:'participation',note:'No-login QR API test',requestId:randomUUID()};
+let r=await call({...body,qrToken:undefined});check(r.status===404,'Student id alone cannot access scan awarding');
+r=await call({...body,qrToken:'invalid'});check(r.status===404,'Invalid QR cannot award points');
+r=await call({...body,delta:1001});check(r.status===400,'Out-of-range anonymous award rejected');
+r=await call({...body,reason:'late-homework'});check(r.status===400,'Reason must match sign and category');
+r=await call(body);check(r.status===200&&r.data.ok&&r.data.student.id===student.id,'QR adds points without any login and ignores a forged student id');
+check(!('students' in r.data)&&!('ledger' in r.data)&&!('balance' in r.data.student)&&!('sessionToken' in r.data),'Guest response does not expose balances, other students or login sessions');
+r=await call(body);check(r.status===200,'Same QR award can be retried safely');
+r=await call({...body,qrToken:other.token});check(r.status===409,'Existing request cannot be redirected to another QR');
+r=await call(undefined,session);const entry=r.data.ledger.find(e=>e.id===body.requestId);check(r.data.students.find(s=>s.id===student.id).balance===balance+7&&entry.actor==='qr_scan','One ledger entry is recorded as no-login QR scan');
+const refund=await call({...body,delta:-7,reason:'late-homework',requestId:randomUUID()});assert.equal(refund.status,200);
+r=await call(undefined,session);check(r.data.students.find(s=>s.id===student.id).balance===balance,'QR deduction works and test restores the original balance');
+await call({action:'logout'},session);console.log(`${count} QR award checks passed`);

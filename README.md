@@ -6,14 +6,15 @@
 
 ## 使用
 
-- 選擇「劉悅琪老師」：可掃 QR code 或選擇學生，按「學科／行為／活動」自訂加減 1–1000 整數分，選原因並輸入備註。
-- 已建立班別：1A、1B、2A、3B、5A、5B、5C。在「學生名單」按班別篩選；未加入學生的班別仍會顯示。
+- 老師選「老師登入」，以 8 位個人 PIN 登入。劉悅琪老師：可掃 QR code 或選擇學生，按「學科／行為／活動」自訂加減 1–1000 整數分，選原因並輸入備註。
+- 已建立班別：1A、1B、2A、3B、5A、5B、5C、5Blue。在「學生名單」按班別篩選；未加入學生的班別仍會顯示。
 - 「列印 QR code」只列印目前班別及搜尋結果。新增學生資料儲存在雲端，不必將名單放進公開程式碼。
 - 三位虛構學生：林子晴 Chloe Lam（5A / 01）、陳浩然 Ethan Chan（5A / 02）、黃樂瑤 Sophie Wong（5B / 03）。起始積分 120 / 85 / 65；進行測試後數值會改變。
-- 選學生身份：看自己的 QR code、積分紀錄、禮物商店，並用積分兌換禮物及預約領取。
+- 學生以班別／組別 → 姓名 → 個人 6 位 PIN 登入；或掃自己的 QR code，直接輸入同一個 PIN。現有 QR code 繼續有效，不會免 PIN 登入。登入後可看自己的 QR code、積分紀錄、禮物商店，並用積分兌換禮物及預約領取。
 - 未領取前可取消，自動退回積分及庫存；老師可確認領取。
 - 中英文切換、列印學生卡、下載 QR、CSV 紀錄及 JSON 備份。
 - 老師手機相機掃 QR，連結直接選取學生；相機需要 HTTPS 及授權，也可上傳 QR 圖片。
+- 老師免登入加減分：掃學生 QR 後可見姓名，按「老師加減分（免登入）」輸入分類、原因及分數。持有 QR 的任何人均可使用這個入口；它不驗證操作者是老師，流水標示為「QR 掃碼（免登入）」，不冒用老師姓名。免登入回應只包含該學生基本資料及儲存結果，不提供積分餘額、其他學生、兌換或 PIN 管理。相同 request id 重試不會重複入帳。
 
 ## 第一次開啟 GitHub Pages
 
@@ -42,13 +43,17 @@
 
 ## 測試版帳戶及資料界線
 
-本公開 demo 可自由切換四個測試身份，只可放虛構資料。任何知道網址的人都能以測試老師操作；正式校用前必須以真正學校帳戶取代身份選擇器。
+原有的一按即登入身份選擇器已停用，首次切換時已撤銷原有 sessions。全部學生及老師均需個人 PIN，沒有預設公開 PIN。初始 PIN 名冊只存本機另行交付，不上傳 GitHub 或 Pages。
+
+spark_credentials 只保存 bcrypt（cost 10）雜湊，不保存明文 PIN。連續輸錯 5 次會鎖定該帳戶登入 15 分鐘。老師可在學生名單按「重設學生 PIN」產生新的 6 位 PIN、解除鎖定並撤銷該學生的所有 sessions。新 PIN 只在該次視窗顯示；老師應同步更新私下保存的名冊。
+
+登入前只按所選班別提供姓名、編號及識別碼，或按個人 QR 找出單一學生，不提供積分、流水、QR token 或 PIN。姓名選單是此登入方法的一部分；班別及 QR 參數亦會在後台核對，不能只傳學生 id 跳過 PIN。學校正式部署仍需按自己的帳戶管理及資料規則驗收。
 
 後台會驗證每次 API 的 opaque session，學生身份不能加分或讀取其他學生紀錄。Session 原始值儲存在使用者瀏覽器 localStorage，8 小時到期；資料庫只存 SHA-256 hash，登出會即時撤銷 session。QR token 是學生識別碼，不是登入憑證。
 
 資料表啟用 RLS，撤銷 `anon` / `authenticated` 表及 RPC 權限，只允許 Edge Function 的 server-side service role 呼叫交易函式。程式碼及 GitHub Pages 不含 service role key；此 key 使用 Supabase 內建環境變數。RLS 的「enabled, no policy」資訊提示是本設計的刻意封鎖，不能加開公共讀寫 policies。
 
-Edge Function `verify_jwt=false` 是因為使用獨立的 opaque demo session 驗證，並非免除 API 角色檢查。CORS 只接受正式 GitHub Pages origin 及本機開發網址；CORS 不是身份驗證。
+Edge Function `verify_jwt=false` 是因為使用獨立的 opaque session 驗證，並非免除 API 角色檢查。CORS 只接受正式 GitHub Pages origin 及本機開發網址；CORS 不是身份驗證。
 
 ## 長期資料及備份
 
@@ -71,10 +76,11 @@ npm run dev
 
 ```sh
 npm run build
-npm test
+TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm test
+TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:login
 ```
 
-28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額及庫存競爭、流水對帳、登出撤銷。測試只准從 localhost 代理執行；勿改為真實學生資料庫。
+另有 21 項 PIN 測試涵蓋兩種登入、全部學生身份隔離、錯誤班別／QR、登入鎖定、重設及 session 撤銷。測試須提供本機私密 credential JSON（id、role、class、pin），請勿加入 Git。28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額及庫存競爭、流水對帳、登出撤銷。測試只准從 localhost 代理執行；勿改為真實學生資料庫。
 
 更新靜態網站後把新 `dist/` 內容同步到 `docs/`，保留 `docs/.nojekyll`，再推上 main。前端沒有伺服器執行需求。
 
@@ -90,6 +96,6 @@ node scripts/export-qr.mjs /absolute/output/path https://yuetki1999.github.io/St
 
 `supabase/migrations/20261130082450_initial_student_spark.sql` 是已部署的初始 migration；不要重播或修改，後續變更新增 migration。`supabase/schema.sql` / `scripts/build-migration.mjs` 是初始建構來源。
 
-`supabase/functions/spark-system/index.ts` 為已部署 Edge Function；`lib/api.ts` 指向其公開 URL。更換 Pages owner 時，需要一併更新該函式的 CORS allowlist。正式資料庫不得開放 demo 身份選擇器。
+`supabase/functions/spark-system/index.ts` 為已部署 Edge Function；`lib/api.ts` 指向其公開 URL。更換 Pages owner 時，需要一併更新該函式的 CORS allowlist。新的資料庫須另外建立個人 PIN credential，不能開放免 PIN 的身份選擇器。
 
 相機功能有圖片解碼及 QR 連結測試；仍需在實際 iPhone / Android 上驗收鏡頭、權限和列印卡掃描距離。

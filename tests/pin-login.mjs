@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+const origin = process.env.TEST_ORIGIN ?? 'http://127.0.0.1:5175';
+if(!['localhost','127.0.0.1'].includes(new URL(origin).hostname))throw Error('Use the local dedicated test proxy');
+const file = process.env.TEST_CREDENTIALS_FILE;
+if(!file)throw Error('Set TEST_CREDENTIALS_FILE to a private local credential file');
+const credentials = JSON.parse(await readFile(file,'utf8'));
+let passed=0;
+const check=(condition,message)=>{assert.ok(condition,message);passed++;console.log('PASS '+message);};
+async function call(body,token){const r=await fetch(origin+'/api/system',{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()};}
+const login=(u,extra={})=>call({action:'login',identity:u.id,classId:u.class,pin:u.pin,...extra});
+const teacher=credentials.find(c=>c.role==='teacher'), sample=credentials.find(c=>c.id==='student-03');
+let r=await call();check(r.status===200&&r.data.user===null,'Anonymous user has no student records');
+r=await call({action:'login_options'});check(r.status===200&&r.data.classes.length>=8&&r.data.students.length===0,'Initial directory contains classes without whole-school roster');
+r=await call({action:'login_options',classId:'3B'});check(r.data.students.length===25&&r.data.students.every(s=>Object.keys(s).sort().join(',')==='class,en,id,no,zh'),'Class directory exposes only names and identifiers');
+r=await call({action:'login_options',qrToken:'invalid-token'});check(r.status===404,'Invalid QR link rejected');
+r=await call({action:'login',identity:sample.id});check(r.status===401,'Old identity-only login cannot bypass PIN');
+r=await call({action:'login',identity:teacher.id});check(r.status===401,'Teacher login also requires PIN');
+r=await login(sample,{classId:'3B'});check(r.status===401,'PIN with wrong class rejected');
+const admin=await login(teacher);check(admin.status===200,'Teacher PIN authenticates');
+const qrStudent=admin.data.students.find(s=>s.class==='5Blue');const qrCredential=credentials.find(c=>c.id===qrStudent.id);
+r=await call({action:'login_options',qrToken:qrStudent.token});check(r.data.students.length===1&&r.data.students[0].id===qrStudent.id&&!('token' in r.data.students[0]),'QR resolves one student without exposing account data');
+r=await login(qrCredential,{qrToken:qrStudent.token,classId:undefined});check(r.status===200&&r.data.students.length===1&&r.data.students[0].id===qrStudent.id,'QR plus PIN signs in the correct student');
+const studentSession=r.data.sessionToken;
+r=await call({action:'pin_reset',studentId:sample.id},studentSession);check(r.status===403,'Student cannot reset another PIN');
+r=await call({action:'export'},studentSession);check(r.status===403,'Student cannot export school data');
+r=await login(sample,{qrToken:qrStudent.token});check(r.status===401,'Another student QR cannot be combined with a different identity');
+// Only the original fictitious test student is used for lock/reset checks.
+for(let i=0;i<5;i++)r=await login(sample,{pin:'000000'});
+check(r.status===429,'Repeated incorrect PIN locks login');
+r=await login(sample);check(r.status===429,'Correct PIN cannot bypass an active lock');
+const reset=await call({action:'pin_reset',studentId:sample.id,newPin:'123456'},admin.data.sessionToken);
+check(reset.status===200&&/^[0-9]{6}$/.test(reset.data.issuedPin)&&reset.data.issuedPin!=='123456','Teacher reset generates a fresh server PIN and unlocks account');
+const old=sample.pin;sample.pin=reset.data.issuedPin;
+await writeFile(file,JSON.stringify(credentials));
+r=await login(sample,{pin:old});check(r.status===401,'Old PIN is invalid after reset');
+r=await login(sample);check(r.status===200,'New PIN signs in successfully');
+const revoked=r.data.sessionToken;
+const resetAgain=await call({action:'pin_reset',studentId:sample.id},admin.data.sessionToken);
+assert.equal(resetAgain.status,200);sample.pin=resetAgain.data.issuedPin;await writeFile(file,JSON.stringify(credentials));
+r=await call(undefined,revoked);check(r.data.user===null,'Reset immediately revokes existing student sessions');
+for(const user of credentials.filter(c=>c.role==='student')){r=await login(user);assert.equal(r.status,200,'Registered student login');assert.equal(r.data.students.length,1);assert.equal(r.data.user.id,user.id);await call({action:'logout'},r.data.sessionToken);}
+check(true,'All registered students can sign in and see only their own account');
+r=await call({action:'export'},admin.data.sessionToken);const text=JSON.stringify(r.data);check(!text.includes('pin_hash')&&!text.includes('failed_attempts')&&!text.includes('issuedPin'),'Export excludes PIN credentials and reset values');
+await call({action:'logout'},studentSession);await call({action:'logout'},admin.data.sessionToken);
+console.log(`${passed} PIN authentication checks passed`);

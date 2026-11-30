@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+if (!process.env.TEST_CREDENTIALS_FILE) throw Error("Set TEST_CREDENTIALS_FILE to a private local PIN credential file.");
+const credentials = JSON.parse(await readFile(process.env.TEST_CREDENTIALS_FILE, "utf8"));
 const origin = process.env.TEST_ORIGIN ?? "http://127.0.0.1:5175";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname))
   throw Error("Run mutating tests only on local test data.");
@@ -34,7 +37,9 @@ async function request(cookie, body, customOrigin = origin) {
   };
 }
 async function login(identity) {
-  const r = await request("", { action: "login", identity });
+  const user = credentials.find(c => c.id === identity);
+  if (!user) throw Error("Missing test credential");
+  const r = await request("", { action: "login", identity, classId: user.class, pin: user.pin });
   assert.equal(r.status, 200);
   return r.cookie;
 }
@@ -51,7 +56,7 @@ r = await request(
 );
 check(r.status === 403, "Cross-origin writes rejected");
 r = await request(teacher);
-check(r.data.students.length === 3, "Teacher sees all three test students");
+check(r.data.students.length === credentials.filter(c=>c.role==='student').length, "Teacher sees all registered students");
 const initial = r.data.students.find((s) => s.id === "student-01").balance;
 let key = randomUUID();
 const award = {

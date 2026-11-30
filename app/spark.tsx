@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/api";
+import LoginPanel from "./login-panel";
 import {
   Award,
   BookOpen,
@@ -34,6 +35,7 @@ import {
   BottleWine,
   RefreshCw,
   Globe,
+  KeyRound,
 } from "lucide-react";
 import {
   identities,
@@ -91,6 +93,9 @@ const empty: Data = {
   slots: [],
 };
 const errors: Record<string, [string, string]> = {
+  INVALID_LOGIN: ["姓名、班別或 PIN 不正確，請重試。", "Incorrect name, class or PIN. Please try again."],
+  LOGIN_LOCKED: ["連續輸錯 5 次，請等候 15 分鐘或請老師重設 PIN。", "Five incorrect attempts. Wait 15 minutes or ask your teacher to reset the PIN."],
+  INVALID_PIN: ["PIN 格式不正確", "Invalid PIN format"],
   INSUFFICIENT_POINTS: ["積分不足", "Insufficient points"],
   OUT_OF_STOCK: ["禮物已換完", "Gift is out of stock"],
   SLOT_FULL: ["這個時段已滿，請選另一時段", "This pickup time is full"],
@@ -245,6 +250,7 @@ export default function Spark() {
     [reason, setReason] = useState("participation"),
     [amount, setAmount] = useState("5"),
     [note, setNote] = useState("");
+  const [pinStudent, setPinStudent] = useState<Student | null>(null), [issuedPin, setIssuedPin] = useState("");
   const [origin, setOrigin] = useState(""),
     [pendingToken, setPendingToken] = useState(""),
     [scanValue, setScanValue] = useState("");
@@ -256,7 +262,7 @@ export default function Spark() {
   const refresh = useCallback(async () => {
     try {
       const r = await apiFetch({ cache: "no-store" }),
-        v = (await r.json()) as Data & { error?: string };
+        v = (await r.json()) as Data & { error?: string; issuedPin?: string };
       if (!r.ok) throw Error();
       setData(v.user ? v : empty);
     } catch {
@@ -312,7 +318,7 @@ export default function Spark() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }),
-        v = (await r.json()) as Data & { error?: string };
+        v = (await r.json()) as Data & { error?: string; issuedPin?: string };
       if (!r.ok) {
         const e = errors[v.error ?? ""];
         notify(
@@ -326,7 +332,7 @@ export default function Spark() {
         );
         return null;
       }
-      if (body.action !== "export") setData(v.user ? v : empty);
+      if (body.action !== "export") { const { issuedPin: _issuedPin, ...next } = v; setData(next.user ? next : empty); }
       return v;
     } catch {
       notify(
@@ -515,8 +521,11 @@ export default function Spark() {
                           ? name(identities[0])
                           : e.actor === "system"
                             ? t("系統", "System")
+                            : e.actor === "qr_scan"
+                              ? t("QR 掃碼（免登入）", "QR scan (no login)")
                             : t("學生操作", "Student action"))}
                     </small>
+                    {e.note && e.actor === "qr_scan" && <small>{t("QR 掃碼（免登入）", "QR scan (no login)")}</small>}
                   </td>
                   <td>
                     <span className={"pill " + e.category}>
@@ -622,19 +631,20 @@ export default function Spark() {
                       <strong>{name(data.user)}</strong>
                       <small>
                         {teacher
-                          ? t("測試老師", "Test teacher")
-                          : t("測試學生", "Test student")}
+                          ? t("老師", "Teacher")
+                          : t("學生", "Student")}
                       </small>
                     </span>
                   </div>
                   <button
                     className="icon-button"
-                    aria-label={t("切換測試身份", "Switch test identity")}
+                    aria-label={t("登出", "Sign out")}
                     disabled={busy}
                     onClick={async () => {
                       if (await action({ action: "logout" })) {
                         setView("overview");
                         setSelected(null);
+                        setPinStudent(null); setIssuedPin("");
                       }
                     }}
                   >
@@ -683,60 +693,10 @@ export default function Spark() {
                   <span className="confetti c2">✧</span>
                   <span className="confetti c3">✦</span>
                 </div>
-                <section className="login-panel">
-                  <div className="section-heading">
-                    <div>
-                      <h2>{t("選擇測試身份", "Choose a test identity")}</h2>
-                      <p>
-                        {t(
-                          "1 位老師 · 3 位學生 · 一段成長旅程",
-                          "1 teacher · 3 students · A world of possibilities",
-                        )}
-                      </p>
-                    </div>
-                    <span className="pill behavior">DEMO</span>
-                  </div>
-                  <div className="login-grid">
-                    {identities.map((i) => (
-                      <button
-                        disabled={busy}
-                        className={
-                          "identity-card " +
-                          (i.role === "teacher" ? "teacher-card" : "")
-                        }
-                        key={i.id}
-                        onClick={async () => {
-                          if (await action({ action: "login", identity: i.id }))
-                            setView("overview");
-                        }}
-                      >
-                        {i.role === "teacher" ? (
-                          <span className="avatar navy">
-                            <GraduationCap />
-                          </span>
-                        ) : (
-                          <Avatar s={i} />
-                        )}
-                        <strong>{name(i)}</strong>
-                        <small>
-                          {i.role === "teacher"
-                            ? t("我是老師", "I’m a teacher")
-                            : i.class + " · " + t("學生", "Student")}
-                        </small>
-                        <span className="identity-enter">
-                          {t("進入測試", "Enter demo")}
-                          <ChevronRight size={15} />
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  <p className="demo-help">
-                    {t(
-                      "免 ChatGPT 帳戶，選擇身份即可試玩。測試版只使用虛構學生資料；正式使用前需接駁學校帳戶。",
-                      "No ChatGPT account needed. Pick an identity and try it! This demo uses fictional students. School accounts are required for real use.",
-                    )}
-                  </p>
-                </section>
+                <LoginPanel lang={lang} busy={busy} qrToken={pendingToken} onClearQr={()=>{setPendingToken("");history.replaceState({},"",new URL("./",location.href).pathname);}} onLogin={async body=>{
+                  const result = await action(body);
+                  if(result){setView("overview");if(result.user?.role==='student'){setPendingToken("");history.replaceState({},"",new URL("./",location.href).pathname);}return true;}return false;
+                }}/>
                 <div className="welcome-features">
                   <span>
                     <QrCode />
@@ -1146,7 +1106,7 @@ export default function Spark() {
                         />
                       </div>
                       <span className="muted">
-                        {visibleStudents.length} {t("位測試學生", "test students")}
+                        {visibleStudents.length} {t("位學生", "students")}
                       </span>
                     </div>
                     <div className="student-grid">
@@ -1181,6 +1141,7 @@ export default function Spark() {
                                 <QrCode size={20} />
                               </button>
                             </div>
+                            <button className="text-button student-pin-reset" onClick={()=>{setPinStudent(s);setIssuedPin("");}}><KeyRound size={15}/>{t("重設學生 PIN", "Reset student PIN")}</button>
                           </article>
                         ))}
                     </div>
@@ -1766,6 +1727,10 @@ export default function Spark() {
           </form>
         </Modal>
       )}
+      {teacher && pinStudent && <Modal title={t("重設學生 PIN", "Reset student PIN")} onClose={()=>{setPinStudent(null);setIssuedPin("");}}>
+        <p>{name(pinStudent)} · {pinStudent.class} · {pinStudent.no}</p>
+        {issuedPin ? <><p>{t("新 PIN 只會在這裏顯示一次，請私下交給學生。", "This new PIN is displayed once. Give it privately to the student.")}</p><output className="issued-pin">{issuedPin}</output><p>{t("舊 PIN 和此學生已登入的裝置已失效。請同步更新老師保存的 PIN 名冊。", "The old PIN and student sessions are revoked. Update your saved PIN register.")}</p></> : <><p>{t("重設後會產生新的 6 位 PIN，並登出此學生的所有裝置。", "Generate a new 6-digit PIN and sign this student out on all devices.")}</p><button className="button primary" disabled={busy} onClick={async()=>{const result=await action({action:"pin_reset",studentId:pinStudent.id});if(result&&typeof result.issuedPin==='string')setIssuedPin(result.issuedPin);}}>{t("產生新 PIN", "Generate new PIN")}</button></>}
+      </Modal>}
       {qrCards && (
         <Modal
           title={t("學生個人 QR code", "Personal student QR cards")}

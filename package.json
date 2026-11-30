@@ -7,7 +7,8 @@
     "dev": "vite --host 127.0.0.1 --port 5175",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5175",
-    "test": "node tests/system-smoke.mjs"
+    "test": "node tests/system-smoke.mjs",
+    "test:login": "node tests/pin-login.mjs"
   },
   "dependencies": {
     "@zxing/browser": "0.2.1",

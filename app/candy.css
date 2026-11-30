@@ -1693,6 +1693,32 @@ legend,
 .refund {
   color: #8a719e;
 }
+.pin-login { max-width: 940px; }
+.login-tabs { display: flex; gap: 8px; padding: 6px; border-radius: 16px; background: #f5edfc; margin-bottom: 26px; }
+.login-tabs button { display:flex;align-items:center;justify-content:center;gap:8px;flex:1;background:transparent;color:#77588f;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:650;cursor:pointer; }
+.login-tabs button.active { background:white;color:#7345a4;box-shadow:0 2px 7px #9a78b81c; }
+.pin-login label { display:block;margin:16px 0 8px;font-size:14px;font-weight:650;color:#614679; }
+.pin-login select,.pin-login input { width:100%;min-height:52px;padding:12px 14px;border:1px solid #dfd0ed;border-radius:12px;background:#fdfaff;color:#53386c;font:inherit; }
+.pin-login select:focus,.pin-login input:focus { outline:2px solid #a987cc;outline-offset:2px; }
+.login-select-grid { display:grid;grid-template-columns:1fr 1fr;gap:20px; }
+.login-pin-row { display:flex;gap:12px;align-items:stretch; }
+.login-pin-row input { flex:1;min-width:0;letter-spacing:5px; }
+.login-pin-row input::placeholder { letter-spacing:0; }
+.login-pin-row button { min-width:130px; }
+.pin-login button:disabled { opacity:.55;cursor:not-allowed; }
+.qr-login-student { display:flex;gap:16px;align-items:center;padding:20px;background:#eaf8f0;border:1px solid #cde7d6;border-radius:16px;margin-top:18px;color:#4c7b60; }
+.qr-login-student strong,.qr-login-student span { display:block; }
+.qr-login-student strong { font-size:21px; }.qr-login-student span { margin-top:6px; }
+.student-pin-reset { margin-top:16px;display:flex;align-items:center;gap:7px; }
+.issued-pin { display:block;letter-spacing:8px;font-size:32px;font-weight:750;padding:18px;background:#f6efff;border-radius:14px;text-align:center;color:#68428b; }
+.guest-access { margin-top:22px;padding-top:20px;border-top:1px solid #e4d8ed; }
+.guest-access > button { width:100%; }
+.guest-points fieldset { border:0;padding:0;margin:0;min-width:0; }
+.guest-points legend { font-size:14px;font-weight:650;margin:14px 0 8px; }
+.guest-points button[type=submit] { margin-top:20px;width:100%; }
+.scan-access-note { margin:16px 0;color:#86689b;font-size:13px;line-height:1.7; }
+.scan-success { padding:16px;border-radius:12px;background:#e5f6ec;color:#396f50;font-weight:650; }
+@media(max-width:600px){.login-select-grid{grid-template-columns:1fr;gap:0}.login-pin-row{flex-direction:column}.login-tabs button{font-size:13px;padding:12px 6px}}
 .class-panel { padding: 24px; margin-bottom: 20px; }
 .class-filters { display: flex; flex-wrap: wrap; gap: 10px; }
 .class-filter { display: flex; flex-direction: column; gap: 5px; min-width: 88px; padding: 12px 16px; border: 1px solid #e7d9f4; border-radius: 16px; background: #f7f0ff; color: #70508c; cursor: pointer; font: inherit; text-align: left; }

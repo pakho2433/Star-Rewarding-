@@ -7,3 +7,9 @@ dist/
 .supabase/
 supabase/.temp/
 work/
+
+private/
+outputs/
+*PIN名冊.csv
+*credentials*.json
+*pin-seed*.sql
