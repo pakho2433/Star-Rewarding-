@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/api";
 import LoginPanel from "./login-panel";
+import SchoolAvatar, { type AvatarProfile } from "./school-avatar";
+import AvatarWardrobe, { type Outfit } from "./avatar-wardrobe";
 import {
   Award,
   BookOpen,
@@ -36,6 +38,7 @@ import {
   RefreshCw,
   Globe,
   KeyRound,
+  Shirt,
 } from "lucide-react";
 import {
   identities,
@@ -43,7 +46,7 @@ import {
   reasons,
   gifts as giftCatalog,
 } from "../lib/catalog";
-type Student = {
+type Student = AvatarProfile & {
   id: string;
   zh: string;
   en: string;
@@ -81,6 +84,8 @@ type Data = {
   gifts: GiftType[];
   redemptions: Booking[];
   slots: { slot: string; remaining: number }[];
+  outfits: Outfit[];
+  ownedOutfits: string[];
 };
 type Translate = (zh: string, en: string) => string;
 const empty: Data = {
@@ -91,11 +96,24 @@ const empty: Data = {
   gifts: [],
   redemptions: [],
   slots: [],
+  outfits: [],
+  ownedOutfits: [],
 };
 const errors: Record<string, [string, string]> = {
-  INVALID_LOGIN: ["姓名、班別或 PIN 不正確，請重試。", "Incorrect name, class or PIN. Please try again."],
-  LOGIN_LOCKED: ["連續輸錯 5 次，請等候 15 分鐘或請老師重設 PIN。", "Five incorrect attempts. Wait 15 minutes or ask your teacher to reset the PIN."],
+  INVALID_LOGIN: [
+    "姓名、班別或 PIN 不正確，請重試。",
+    "Incorrect name, class or PIN. Please try again.",
+  ],
+  LOGIN_LOCKED: [
+    "連續輸錯 5 次，請等候 15 分鐘或請老師重設 PIN。",
+    "Five incorrect attempts. Wait 15 minutes or ask your teacher to reset the PIN.",
+  ],
   INVALID_PIN: ["PIN 格式不正確", "Invalid PIN format"],
+  INVALID_AVATAR: [
+    "請選擇有效的造型及服飾",
+    "Please choose a valid avatar and outfit",
+  ],
+  OUTFIT_LOCKED: ["請先購買這套服飾", "Please purchase this outfit first"],
   INSUFFICIENT_POINTS: ["積分不足", "Insufficient points"],
   OUT_OF_STOCK: ["禮物已換完", "Gift is out of stock"],
   SLOT_FULL: ["這個時段已滿，請選另一時段", "This pickup time is full"],
@@ -125,13 +143,10 @@ function SparkMascot() {
     </div>
   );
 }
-function Avatar({ s }: { s: { en: string; color?: string } }) {
+function Avatar({ s }: { s: { en: string; color?: string } & AvatarProfile }) {
   return (
     <span className={"avatar " + (s.color ?? "mint")}>
-      {s.en
-        .split(" ")
-        .map((n) => n[0])
-        .join("")}
+      <SchoolAvatar profile={s} label={s.en + " avatar"} />
     </span>
   );
 }
@@ -162,7 +177,8 @@ function QR({ value, label }: { value: string; label: string }) {
     import("qrcode")
       .then((q) =>
         q.toDataURL(value, {
-          scale: 10, maskPattern: 0,
+          scale: 10,
+          maskPattern: 0,
           margin: 4,
           errorCorrectionLevel: "M",
           color: { dark: "#162c36", light: "#ffffff" },
@@ -250,21 +266,25 @@ export default function Spark() {
     [reason, setReason] = useState("participation"),
     [amount, setAmount] = useState("5"),
     [note, setNote] = useState("");
-  const [pinStudent, setPinStudent] = useState<Student | null>(null), [issuedPin, setIssuedPin] = useState("");
+  const [pinStudent, setPinStudent] = useState<Student | null>(null),
+    [issuedPin, setIssuedPin] = useState("");
   const [origin, setOrigin] = useState(""),
     [pendingToken, setPendingToken] = useState(""),
     [scanValue, setScanValue] = useState("");
   const requestId = useRef<string | null>(null);
+  const mutationEpoch = useRef(0);
   const notify = useCallback(
     (text: string, error = false) => setToast({ text, error }),
     [],
   );
   const refresh = useCallback(async () => {
+    const epoch = mutationEpoch.current;
+    if (epoch % 2 !== 0) return;
     try {
       const r = await apiFetch({ cache: "no-store" }),
         v = (await r.json()) as Data & { error?: string; issuedPin?: string };
       if (!r.ok) throw Error();
-      setData(v.user ? v : empty);
+      if (mutationEpoch.current === epoch) setData(v.user ? v : empty);
     } catch {
       notify(
         t(
@@ -300,6 +320,13 @@ export default function Spark() {
     return () => window.removeEventListener("focus", handler);
   }, [refresh]);
   useEffect(() => {
+    if (!data.user) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [Boolean(data.user), refresh]);
+  useEffect(() => {
     if (pendingToken && data.user?.role === "teacher" && data.students.length) {
       const s = data.students.find((s) => s.token === pendingToken);
       if (s) {
@@ -311,6 +338,7 @@ export default function Spark() {
     }
   }, [pendingToken, data, notify, t]);
   async function action(body: Record<string, unknown>) {
+    mutationEpoch.current += 1;
     setBusy(true);
     try {
       const r = await apiFetch({
@@ -332,7 +360,10 @@ export default function Spark() {
         );
         return null;
       }
-      if (body.action !== "export") { const { issuedPin: _issuedPin, ...next } = v; setData(next.user ? next : empty); }
+      if (body.action !== "export") {
+        const { issuedPin: _issuedPin, ...next } = v;
+        setData(next.user ? next : empty);
+      }
       return v;
     } catch {
       notify(
@@ -344,6 +375,7 @@ export default function Spark() {
       );
       return null;
     } finally {
+      mutationEpoch.current += 1;
       setBusy(false);
     }
   }
@@ -360,9 +392,10 @@ export default function Spark() {
   const teacher = data.user?.role === "teacher",
     me = data.students[0],
     pending = data.redemptions.filter((r) => r.status === "reserved").length;
-  const visibleStudents = data.students.filter((s) =>
-    (filterClass === "all" || s.class === filterClass) &&
-    (s.zh + s.en + s.class).toLowerCase().includes(query.toLowerCase()),
+  const visibleStudents = data.students.filter(
+    (s) =>
+      (filterClass === "all" || s.class === filterClass) &&
+      (s.zh + s.en + s.class).toLowerCase().includes(query.toLowerCase()),
   );
   const nav = [
     { id: "overview", zh: "總覽", en: "Overview", I: LayoutDashboard },
@@ -374,7 +407,7 @@ export default function Spark() {
     },
     ...(teacher
       ? [{ id: "scan", zh: "掃碼加分", en: "Scan & reward", I: QrCode }]
-      : []),
+      : [{ id: "avatar", zh: "我的 Avatar", en: "My avatar", I: Shirt }]),
     { id: "gifts", zh: "禮物商店", en: "Gift shop", I: Gift },
     { id: "bookings", zh: "領取預約", en: "Pickup bookings", I: CalendarDays },
     { id: "history", zh: "積分紀錄", en: "Points history", I: History },
@@ -387,23 +420,44 @@ export default function Spark() {
   const reasonName = (e: Entry) =>
     e.category === "system"
       ? t("測試起始積分", "Starting points")
-      : ["redemption", "refund"].includes(e.category)
-        ? t(
-            e.category === "refund" ? "取消退款 · " : "兌換 · ",
-            e.category === "refund" ? "Refund · " : "Redeemed · ",
-          ) + name(data.gifts.find((g) => g.id === e.reason)!)
-        : name(
-            reasons.find((r) => r.id === e.reason) ?? {
+      : e.category === "avatar"
+        ? t("購買服飾 · ", "Outfit purchase · ") +
+          name(
+            data.outfits.find((o) => o.id === e.reason) ?? {
               zh: e.reason,
               en: e.reason,
             },
-          );
+          )
+        : ["redemption", "refund"].includes(e.category)
+          ? t(
+              e.category === "refund" ? "取消退款 · " : "兌換 · ",
+              e.category === "refund" ? "Refund · " : "Redeemed · ",
+            ) + name(data.gifts.find((g) => g.id === e.reason)!)
+          : name(
+              reasons.find((r) => r.id === e.reason) ?? {
+                zh: e.reason,
+                en: e.reason,
+              },
+            );
   const categoryName = (v: string) =>
     name(
       categories.find((c) => c.id === v) ?? {
-        zh: v === "system" ? "系統" : v === "refund" ? "退款" : "禮物兌換",
+        zh:
+          v === "avatar"
+            ? "服飾購買"
+            : v === "system"
+              ? "系統"
+              : v === "refund"
+                ? "退款"
+                : "禮物兌換",
         en:
-          v === "system" ? "System" : v === "refund" ? "Refund" : "Redemption",
+          v === "avatar"
+            ? "Avatar outfit"
+            : v === "system"
+              ? "System"
+              : v === "refund"
+                ? "Refund"
+                : "Redemption",
       },
     );
   function openPoints(s: Student) {
@@ -523,9 +577,13 @@ export default function Spark() {
                             ? t("系統", "System")
                             : e.actor === "qr_scan"
                               ? t("QR 掃碼（免登入）", "QR scan (no login)")
-                            : t("學生操作", "Student action"))}
+                              : t("學生操作", "Student action"))}
                     </small>
-                    {e.note && e.actor === "qr_scan" && <small>{t("QR 掃碼（免登入）", "QR scan (no login)")}</small>}
+                    {e.note && e.actor === "qr_scan" && (
+                      <small>
+                        {t("QR 掃碼（免登入）", "QR scan (no login)")}
+                      </small>
+                    )}
                   </td>
                   <td>
                     <span className={"pill " + e.category}>
@@ -625,14 +683,19 @@ export default function Spark() {
                 <>
                   <div className="user-info">
                     <span className="user-initial">
-                      {teacher ? <GraduationCap size={20} /> : data.user.en[0]}
+                      {teacher ? (
+                        <GraduationCap size={20} />
+                      ) : (
+                        <SchoolAvatar
+                          profile={me ?? {}}
+                          label={name(data.user) + " avatar"}
+                        />
+                      )}
                     </span>
                     <span>
                       <strong>{name(data.user)}</strong>
                       <small>
-                        {teacher
-                          ? t("老師", "Teacher")
-                          : t("學生", "Student")}
+                        {teacher ? t("老師", "Teacher") : t("學生", "Student")}
                       </small>
                     </span>
                   </div>
@@ -644,7 +707,8 @@ export default function Spark() {
                       if (await action({ action: "logout" })) {
                         setView("overview");
                         setSelected(null);
-                        setPinStudent(null); setIssuedPin("");
+                        setPinStudent(null);
+                        setIssuedPin("");
                       }
                     }}
                   >
@@ -661,44 +725,71 @@ export default function Spark() {
                 <p>{t("正在載入成長旅程…", "Loading your growth journey…")}</p>
               </div>
             ) : !data.user ? (
-              <div className={"welcome " + (pendingToken ? "qr-welcome" : "")} >
-                {!pendingToken && <>
-                <span className="eyebrow">
-                  <Sparkles size={16} />
-                  {t("歡迎來到星賞", "WELCOME TO STAR REWARDING")}
-                </span>
-                <h1>
-                  {t("每一份努力，", "Every little effort,")}
-                  <br />
-                  <em>{t("都值得被看見。", "deserves to shine.")}</em>
-                </h1>
-                <p>
-                  {t(
-                    "從一句鼓勵開始，讓學習成為值得期待的旅程。",
-                    "Turn encouragement into a learning journey worth looking forward to.",
-                  )}
-                </p>
-                <div className="welcome-confetti" aria-hidden="true">
-                  <span className="candy-orbit" />
-                  <SparkMascot />
-                  <span className="candy-pill coral">
-                    <Heart size={19} /> Kindness
-                  </span>
-                  <span className="candy-pill mint">
-                    <BookOpen size={18} /> Learning
-                  </span>
-                  <span className="candy-pill yellow">
-                    <Award size={18} /> Shine on!
-                  </span>
-                  <span className="confetti c1">✦</span>
-                  <span className="confetti c2">✧</span>
-                  <span className="confetti c3">✦</span>
-                </div>
-                </>}
-                <LoginPanel lang={lang} busy={busy} qrToken={pendingToken} onClearQr={()=>{setPendingToken("");history.replaceState({},"",new URL("./",location.href).pathname);}} onLogin={async body=>{
-                  const result = await action(body);
-                  if(result){setView("overview");if(result.user?.role==='student'){setPendingToken("");history.replaceState({},"",new URL("./",location.href).pathname);}return true;}return false;
-                }}/>
+              <div className={"welcome " + (pendingToken ? "qr-welcome" : "")}>
+                {!pendingToken && (
+                  <>
+                    <span className="eyebrow">
+                      <Sparkles size={16} />
+                      {t("歡迎來到星賞", "WELCOME TO STAR REWARDING")}
+                    </span>
+                    <h1>
+                      {t("每一份努力，", "Every little effort,")}
+                      <br />
+                      <em>{t("都值得被看見。", "deserves to shine.")}</em>
+                    </h1>
+                    <p>
+                      {t(
+                        "從一句鼓勵開始，讓學習成為值得期待的旅程。",
+                        "Turn encouragement into a learning journey worth looking forward to.",
+                      )}
+                    </p>
+                    <div className="welcome-confetti" aria-hidden="true">
+                      <span className="candy-orbit" />
+                      <SparkMascot />
+                      <span className="candy-pill coral">
+                        <Heart size={19} /> Kindness
+                      </span>
+                      <span className="candy-pill mint">
+                        <BookOpen size={18} /> Learning
+                      </span>
+                      <span className="candy-pill yellow">
+                        <Award size={18} /> Shine on!
+                      </span>
+                      <span className="confetti c1">✦</span>
+                      <span className="confetti c2">✧</span>
+                      <span className="confetti c3">✦</span>
+                    </div>
+                  </>
+                )}
+                <LoginPanel
+                  lang={lang}
+                  busy={busy}
+                  qrToken={pendingToken}
+                  onClearQr={() => {
+                    setPendingToken("");
+                    history.replaceState(
+                      {},
+                      "",
+                      new URL("./", location.href).pathname,
+                    );
+                  }}
+                  onLogin={async (body) => {
+                    const result = await action(body);
+                    if (result) {
+                      setView("overview");
+                      if (result.user?.role === "student") {
+                        setPendingToken("");
+                        history.replaceState(
+                          {},
+                          "",
+                          new URL("./", location.href).pathname,
+                        );
+                      }
+                      return true;
+                    }
+                    return false;
+                  }}
+                />
                 <div className="welcome-features">
                   <span>
                     <QrCode />
@@ -783,7 +874,9 @@ export default function Spark() {
                         onClick={() => setQrCards(visibleStudents)}
                       >
                         <QrCode size={18} />
-                        {filterClass === "all" ? t("列印學生 QR code", "Print QR cards") : `${filterClass} · ${t("列印 QR code", "Print QR cards")}`}
+                        {filterClass === "all"
+                          ? t("列印學生 QR code", "Print QR cards")
+                          : `${filterClass} · ${t("列印 QR code", "Print QR cards")}`}
                       </button>
                     )}
                     {view === "history" && (
@@ -796,6 +889,31 @@ export default function Spark() {
                 </div>
                 {view === "overview" && (
                   <>
+                    {!teacher && me && (
+                      <section className="panel my-avatar-summary">
+                        <SchoolAvatar
+                          profile={me}
+                          label={name(me) + " avatar"}
+                        />
+                        <div>
+                          <span className="eyebrow">MY AVATAR</span>
+                          <h2>{t("我的星賞造型", "My Star Rewarding look")}</h2>
+                          <p>
+                            {t(
+                              "男生／女生造型、校服及體育服，自由選擇。",
+                              "Choose your style, school uniform and PE kit.",
+                            )}
+                          </p>
+                          <button
+                            className="button secondary"
+                            onClick={() => setView("avatar")}
+                          >
+                            <Shirt size={18} />
+                            {t("更換造型及服飾", "Style my avatar")}
+                          </button>
+                        </div>
+                      </section>
+                    )}
                     <section className="hero-banner">
                       <div>
                         <span className="hero-tag">
@@ -1076,20 +1194,47 @@ export default function Spark() {
                 )}
                 {view === "students" && (
                   <>
-                    <section className="panel class-panel" aria-label={t("班別／組別", "Classes / groups")}>
+                    <section
+                      className="panel class-panel"
+                      aria-label={t("班別／組別", "Classes / groups")}
+                    >
                       <div className="section-heading">
                         <div>
                           <h2>{t("班別／組別", "Classes / groups")}</h2>
-                          <p>{data.classes?.length ?? 0} {t("個已建立班別／組別", "classes / groups created")}</p>
+                          <p>
+                            {data.classes?.length ?? 0}{" "}
+                            {t(
+                              "個已建立班別／組別",
+                              "classes / groups created",
+                            )}
+                          </p>
                         </div>
                         <GraduationCap size={24} />
                       </div>
                       <div className="class-filters">
                         {["all", ...(data.classes ?? [])].map((c) => (
-                          <button key={c} className={"class-filter " + (filterClass === c ? "active" : "")}
-                            aria-pressed={filterClass === c} onClick={() => setFilterClass(c)}>
-                            <strong>{c === "all" ? t("全部班別／組別", "All classes / groups") : c}</strong>
-                            <span>{data.students.filter((s) => c === "all" || s.class === c).length} {t("位學生", "students")}</span>
+                          <button
+                            key={c}
+                            className={
+                              "class-filter " +
+                              (filterClass === c ? "active" : "")
+                            }
+                            aria-pressed={filterClass === c}
+                            onClick={() => setFilterClass(c)}
+                          >
+                            <strong>
+                              {c === "all"
+                                ? t("全部班別／組別", "All classes / groups")
+                                : c}
+                            </strong>
+                            <span>
+                              {
+                                data.students.filter(
+                                  (s) => c === "all" || s.class === c,
+                                ).length
+                              }{" "}
+                              {t("位學生", "students")}
+                            </span>
                           </button>
                         ))}
                       </div>
@@ -1113,45 +1258,66 @@ export default function Spark() {
                     </div>
                     <div className="student-grid">
                       {visibleStudents.map((s) => (
-                          <article className="panel student-card" key={s.id}>
-                            <div className="student-card-top">
-                              <Avatar s={s} />
-                              <span className="pill neutral">
-                                {s.class} · {s.no}
-                              </span>
-                            </div>
-                            <h2>{name(s)}</h2>
-                            <p>{lang === "zh" ? s.en : s.zh}</p>
-                            <div className="student-points">
-                              <Star size={20} />
-                              <strong>{s.balance}</strong>
-                              <span>{t("可用積分", "available points")}</span>
-                            </div>
-                            <div className="student-card-actions">
-                              <button
-                                className="button primary"
-                                onClick={() => openPoints(s)}
-                              >
-                                <Plus size={18} />
-                                {t("加分 / 減分", "Adjust points")}
-                              </button>
-                              <button
-                                className="button secondary square"
-                                onClick={() => setQrCards([s])}
-                                aria-label={t("顯示 QR code", "Show QR code")}
-                              >
-                                <QrCode size={20} />
-                              </button>
-                            </div>
-                            <button className="text-button student-pin-reset" onClick={()=>{setPinStudent(s);setIssuedPin("");}}><KeyRound size={15}/>{t("重設學生 PIN", "Reset student PIN")}</button>
-                          </article>
-                        ))}
+                        <article className="panel student-card" key={s.id}>
+                          <div className="student-card-top">
+                            <Avatar s={s} />
+                            <span className="pill neutral">
+                              {s.class} · {s.no}
+                            </span>
+                          </div>
+                          <h2>{name(s)}</h2>
+                          <p>{lang === "zh" ? s.en : s.zh}</p>
+                          <div className="student-points">
+                            <Star size={20} />
+                            <strong>{s.balance}</strong>
+                            <span>{t("可用積分", "available points")}</span>
+                          </div>
+                          <div className="student-card-actions">
+                            <button
+                              className="button primary"
+                              onClick={() => openPoints(s)}
+                            >
+                              <Plus size={18} />
+                              {t("加分 / 減分", "Adjust points")}
+                            </button>
+                            <button
+                              className="button secondary square"
+                              onClick={() => setQrCards([s])}
+                              aria-label={t("顯示 QR code", "Show QR code")}
+                            >
+                              <QrCode size={20} />
+                            </button>
+                          </div>
+                          <button
+                            className="text-button student-pin-reset"
+                            onClick={() => {
+                              setPinStudent(s);
+                              setIssuedPin("");
+                            }}
+                          >
+                            <KeyRound size={15} />
+                            {t("重設學生 PIN", "Reset student PIN")}
+                          </button>
+                        </article>
+                      ))}
                     </div>
                     {visibleStudents.length === 0 && (
                       <div className="panel empty spacious">
                         <Users size={30} />
-                        <h2>{query ? t("找不到符合的學生", "No matching students") : t("此班別／組別暫時沒有學生", "This class / group has no students yet")}</h2>
-                        <p>{t("班別／組別已建立，可稍後加入學生。", "The class / group is ready for students to be added.")}</p>
+                        <h2>
+                          {query
+                            ? t("找不到符合的學生", "No matching students")
+                            : t(
+                                "此班別／組別暫時沒有學生",
+                                "This class / group has no students yet",
+                              )}
+                        </h2>
+                        <p>
+                          {t(
+                            "班別／組別已建立，可稍後加入學生。",
+                            "The class / group is ready for students to be added.",
+                          )}
+                        </p>
                       </div>
                     )}
                   </>
@@ -1227,10 +1393,23 @@ export default function Spark() {
                         onClick={() => setQrCards(data.students)}
                       >
                         <QrCode size={18} />
-                        {t(`顯示 ${data.students.length} 張學生卡`, `Show all ${data.students.length} QR cards`)}
+                        {t(
+                          `顯示 ${data.students.length} 張學生卡`,
+                          `Show all ${data.students.length} QR cards`,
+                        )}
                       </button>
                     </section>
                   </div>
+                )}
+                {view === "avatar" && me && !teacher && (
+                  <AvatarWardrobe
+                    student={me}
+                    outfits={data.outfits ?? []}
+                    owned={data.ownedOutfits ?? []}
+                    lang={lang}
+                    busy={busy}
+                    action={action}
+                  />
                 )}
                 {view === "myqr" && me && (
                   <section className="panel personal-qr">
@@ -1490,6 +1669,11 @@ export default function Spark() {
                             },
                             { id: "refund", zh: "退款", en: "Refund" },
                             { id: "system", zh: "系統", en: "System" },
+                            {
+                              id: "avatar",
+                              zh: "服飾購買",
+                              en: "Avatar outfit",
+                            },
                           ].map((c) => (
                             <option key={c.id} value={c.id}>
                               {name(c)}
@@ -1583,7 +1767,9 @@ export default function Spark() {
             }}
           >
             <div className="modal-student">
-              <Avatar s={selected} />
+              <Avatar
+                s={data.students.find((s) => s.id === selected.id) ?? selected}
+              />
               <div>
                 <strong>{name(selected)}</strong>
                 <small>
@@ -1729,10 +1915,59 @@ export default function Spark() {
           </form>
         </Modal>
       )}
-      {teacher && pinStudent && <Modal title={t("重設學生 PIN", "Reset student PIN")} onClose={()=>{setPinStudent(null);setIssuedPin("");}}>
-        <p>{name(pinStudent)} · {pinStudent.class} · {pinStudent.no}</p>
-        {issuedPin ? <><p>{t("新 PIN 只會在這裏顯示一次，請私下交給學生。", "This new PIN is displayed once. Give it privately to the student.")}</p><output className="issued-pin">{issuedPin}</output><p>{t("舊 PIN 和此學生已登入的裝置已失效。請同步更新老師保存的 PIN 名冊。", "The old PIN and student sessions are revoked. Update your saved PIN register.")}</p></> : <><p>{t("重設後會產生新的 6 位 PIN，並登出此學生的所有裝置。", "Generate a new 6-digit PIN and sign this student out on all devices.")}</p><button className="button primary" disabled={busy} onClick={async()=>{const result=await action({action:"pin_reset",studentId:pinStudent.id});if(result&&typeof result.issuedPin==='string')setIssuedPin(result.issuedPin);}}>{t("產生新 PIN", "Generate new PIN")}</button></>}
-      </Modal>}
+      {teacher && pinStudent && (
+        <Modal
+          title={t("重設學生 PIN", "Reset student PIN")}
+          onClose={() => {
+            setPinStudent(null);
+            setIssuedPin("");
+          }}
+        >
+          <p>
+            {name(pinStudent)} · {pinStudent.class} · {pinStudent.no}
+          </p>
+          {issuedPin ? (
+            <>
+              <p>
+                {t(
+                  "新 PIN 只會在這裏顯示一次，請私下交給學生。",
+                  "This new PIN is displayed once. Give it privately to the student.",
+                )}
+              </p>
+              <output className="issued-pin">{issuedPin}</output>
+              <p>
+                {t(
+                  "舊 PIN 和此學生已登入的裝置已失效。請同步更新老師保存的 PIN 名冊。",
+                  "The old PIN and student sessions are revoked. Update your saved PIN register.",
+                )}
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                {t(
+                  "重設後會產生新的 6 位 PIN，並登出此學生的所有裝置。",
+                  "Generate a new 6-digit PIN and sign this student out on all devices.",
+                )}
+              </p>
+              <button
+                className="button primary"
+                disabled={busy}
+                onClick={async () => {
+                  const result = await action({
+                    action: "pin_reset",
+                    studentId: pinStudent.id,
+                  });
+                  if (result && typeof result.issuedPin === "string")
+                    setIssuedPin(result.issuedPin);
+                }}
+              >
+                {t("產生新 PIN", "Generate new PIN")}
+              </button>
+            </>
+          )}
+        </Modal>
+      )}
       {qrCards && (
         <Modal
           title={t("學生個人 QR code", "Personal student QR cards")}

@@ -31,12 +31,22 @@ ALTER TABLE public.spark_credentials ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.spark_credentials FROM PUBLIC,anon,authenticated;
 GRANT ALL ON public.spark_credentials TO service_role;
 
+CREATE TABLE public.spark_outfits(id text PRIMARY KEY,zh text NOT NULL,en text NOT NULL,cost integer NOT NULL CHECK(cost>=0));
+INSERT INTO public.spark_outfits VALUES ('uniform','學校校服','School uniform',0),('sport','體育服','PE kit',0),('galaxy','星際探險裝','Galaxy explorer',50),('rainbow','彩虹休閒裝','Rainbow weekend',50),('artist','小小藝術家','Little artist',50);
+ALTER TABLE public.spark_students ADD COLUMN avatar_style text NOT NULL DEFAULT 'neutral' CHECK(avatar_style IN ('neutral','boy','girl')),ADD COLUMN avatar_outfit text NOT NULL DEFAULT 'uniform' REFERENCES public.spark_outfits(id),ADD COLUMN avatar_version integer NOT NULL DEFAULT 1,ADD COLUMN avatar_updated_at timestamptz NOT NULL DEFAULT now();
+CREATE TABLE public.spark_avatar_items(student_id text NOT NULL REFERENCES public.spark_students(id),outfit_id text NOT NULL REFERENCES public.spark_outfits(id),purchase_id text NOT NULL UNIQUE,cost_paid integer NOT NULL CHECK(cost_paid>0),purchased_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(student_id,outfit_id));
+ALTER TABLE public.spark_outfits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.spark_avatar_items ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.spark_outfits,public.spark_avatar_items FROM PUBLIC,anon,authenticated;
+GRANT ALL ON public.spark_outfits,public.spark_avatar_items TO service_role;
+
 CREATE FUNCTION public.spark_api(p_session text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE
  action text:=coalesce(p_body->>'action','read');
  actor_id text; actor_profile jsonb; teacher boolean; result jsonb;
  key text:=p_body->>'requestId'; student text:=p_body->>'studentId'; delta integer;
  gift public.spark_gifts%ROWTYPE; booking public.spark_redemptions%ROWTYPE;
+ outfit public.spark_outfits%ROWTYPE; item public.spark_avatar_items%ROWTYPE; chosen_style text:=p_body->>'style';
  credential public.spark_credentials%ROWTYPE; login_student text;
  old public.spark_ledger%ROWTYPE; selected_slot text:=p_body->>'slot'; allowed_slots jsonb;
 BEGIN
@@ -55,7 +65,7 @@ BEGIN
    UPDATE public.spark_students SET balance=balance+delta WHERE id=student;
   ELSIF old.actor!='qr_scan' OR old.student_id!=student OR old.delta!=delta OR old.category!=p_body->>'category' OR old.reason!=p_body->>'reason' OR old.note!=trim(coalesce(p_body->>'note','')) THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409);
   END IF;
-  RETURN jsonb_build_object('ok',true,'delta',delta,'student',(SELECT jsonb_build_object('id',id,'zh',zh,'en',en,'class',class,'no',no) FROM public.spark_students WHERE id=student));
+  RETURN jsonb_build_object('ok',true,'delta',delta,'student',(SELECT jsonb_build_object('id',id,'zh',zh,'en',en,'class',class,'no',no,'avatar_style',avatar_style,'avatar_outfit',avatar_outfit,'avatar_version',avatar_version,'avatar_updated_at',avatar_updated_at) FROM public.spark_students WHERE id=student));
  END IF;
  IF action='login_options' THEN
   IF coalesce(p_body->>'qrToken','')!='' THEN
@@ -63,7 +73,7 @@ BEGIN
    IF login_student IS NULL THEN RETURN jsonb_build_object('error','INVALID_QR','__http',404); END IF;
   END IF;
   RETURN jsonb_build_object('classes',(SELECT jsonb_agg(id ORDER BY sort_order) FROM public.spark_classes),
-   'students',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'zh',zh,'en',en,'class',class,'no',no) ORDER BY no,id) FROM public.spark_students WHERE (login_student IS NOT NULL AND id=login_student) OR (login_student IS NULL AND class=p_body->>'classId')),'[]'::jsonb));
+   'students',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'zh',zh,'en',en,'class',class,'no',no)||CASE WHEN login_student IS NOT NULL THEN jsonb_build_object('avatar_style',avatar_style,'avatar_outfit',avatar_outfit,'avatar_version',avatar_version,'avatar_updated_at',avatar_updated_at) ELSE '{}'::jsonb END ORDER BY no,id) FROM public.spark_students WHERE (login_student IS NOT NULL AND id=login_student) OR (login_student IS NULL AND class=p_body->>'classId')),'[]'::jsonb));
  END IF;
  IF action='login' THEN
   SELECT profile INTO actor_profile FROM public.spark_identities WHERE id=p_body->>'identity';
@@ -96,7 +106,26 @@ BEGIN
  SELECT jsonb_agg(to_char(d,'YYYY-MM-DD')||'T'||tm||':00+08:00' ORDER BY d,tm) INTO allowed_slots
  FROM generate_series((now() AT TIME ZONE 'Asia/Hong_Kong')::date+1,(now() AT TIME ZONE 'Asia/Hong_Kong')::date+21,interval '1 day') d
  CROSS JOIN unnest(ARRAY['12:30','15:30','16:00']) tm WHERE extract(isodow FROM d)<6;
- IF action='pin_reset' THEN
+ IF action IN ('avatar_save','avatar_buy') THEN
+  IF teacher THEN RETURN jsonb_build_object('error','FORBIDDEN','__http',403); END IF;
+  IF chosen_style IS NULL OR chosen_style NOT IN ('boy','girl') THEN RETURN jsonb_build_object('error','INVALID_AVATAR','__http',400); END IF;
+  SELECT * INTO outfit FROM public.spark_outfits WHERE id=p_body->>'outfitId';
+  IF outfit.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_AVATAR','__http',400); END IF;
+  IF action='avatar_buy' THEN
+   IF outfit.cost=0 THEN RETURN jsonb_build_object('error','FREE_OUTFIT','__http',400); END IF;
+   IF key IS NULL OR key !~ '^[a-f0-9-]{36}$' THEN RETURN jsonb_build_object('error','INVALID_REQUEST','__http',400); END IF;
+   SELECT * INTO item FROM public.spark_avatar_items WHERE purchase_id=key;
+   IF item.student_id IS NOT NULL AND (item.student_id!=actor_id OR item.outfit_id!=outfit.id) THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409); END IF;
+   IF NOT EXISTS(SELECT 1 FROM public.spark_avatar_items WHERE student_id=actor_id AND outfit_id=outfit.id) THEN
+    IF (SELECT balance FROM public.spark_students WHERE id=actor_id)<outfit.cost THEN RETURN jsonb_build_object('error','INSUFFICIENT_POINTS','__http',409); END IF;
+    INSERT INTO public.spark_avatar_items(student_id,outfit_id,purchase_id,cost_paid) VALUES(actor_id,outfit.id,key,outfit.cost);
+    INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,actor) VALUES('avatar-'||key,actor_id,-outfit.cost,'avatar',outfit.id,actor_id);
+    UPDATE public.spark_students SET balance=balance-outfit.cost WHERE id=actor_id;
+   END IF;
+  ELSIF outfit.cost>0 AND NOT EXISTS(SELECT 1 FROM public.spark_avatar_items WHERE student_id=actor_id AND outfit_id=outfit.id) THEN RETURN jsonb_build_object('error','OUTFIT_LOCKED','__http',403);
+  END IF;
+  UPDATE public.spark_students SET avatar_style=chosen_style,avatar_outfit=outfit.id,avatar_version=avatar_version+1,avatar_updated_at=now() WHERE id=actor_id AND (avatar_style!=chosen_style OR avatar_outfit!=outfit.id);
+ ELSIF action='pin_reset' THEN
   IF NOT teacher THEN RETURN jsonb_build_object('error','FORBIDDEN','__http',403); END IF;
   IF NOT EXISTS(SELECT 1 FROM public.spark_students WHERE id=student) OR coalesce(p_body->>'newPin','') !~ '^[0-9]{6}$' THEN RETURN jsonb_build_object('error','INVALID_PIN','__http',400); END IF;
   INSERT INTO public.spark_credentials(identity,pin_hash) VALUES(student,extensions.crypt(p_body->>'newPin',extensions.gen_salt('bf',10))) ON CONFLICT(identity) DO UPDATE SET pin_hash=excluded.pin_hash,failed_attempts=0,locked_until=null;
@@ -148,6 +177,8 @@ BEGIN
  ELSIF action NOT IN ('read','login') THEN RETURN jsonb_build_object('error','INVALID_ACTION','__http',400);
  END IF;
  SELECT jsonb_build_object('user',actor_profile,
+ 'outfits',(SELECT jsonb_agg(to_jsonb(o) ORDER BY cost,id) FROM public.spark_outfits o),
+ 'ownedOutfits',coalesce((SELECT jsonb_agg(id ORDER BY id) FROM public.spark_outfits WHERE cost=0 OR EXISTS(SELECT 1 FROM public.spark_avatar_items WHERE student_id=actor_id AND outfit_id=id)),'[]'::jsonb),
  'classes',(SELECT jsonb_agg(id ORDER BY sort_order) FROM public.spark_classes),
  'students',coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM public.spark_students s WHERE teacher OR id=actor_id),'[]'::jsonb),
  'ledger',coalesce((SELECT jsonb_agg(to_jsonb(l) ORDER BY created_at DESC,id DESC) FROM public.spark_ledger l WHERE teacher OR student_id=actor_id),'[]'::jsonb),
@@ -155,7 +186,7 @@ BEGIN
  'gifts',(SELECT jsonb_agg(profile||jsonb_build_object('cost',cost,'stock',stock) ORDER BY cost) FROM public.spark_gifts),
  'slots',(SELECT jsonb_agg(jsonb_build_object('slot',v,'remaining',greatest(0,3-(SELECT count(*) FROM public.spark_redemptions WHERE slot=v AND status!='cancelled'))) ORDER BY v) FROM jsonb_array_elements_text(allowed_slots) v),
  'serverTime',now()) INTO result;
- IF action='export' THEN result:=result||jsonb_build_object('schemaVersion',2,'exportedAt',now()); END IF;
+ IF action='export' THEN result:=result||jsonb_build_object('schemaVersion',3,'exportedAt',now(),'avatarItems',(SELECT coalesce(jsonb_agg(to_jsonb(i)),'[]'::jsonb) FROM public.spark_avatar_items i)); END IF;
  IF action='pin_reset' THEN result:=result||jsonb_build_object('issuedPin',p_body->>'newPin'); END IF;
  RETURN result;
 END;

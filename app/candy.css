@@ -1693,40 +1693,502 @@ legend,
 .refund {
   color: #8a719e;
 }
-.pin-login { max-width: 940px; }
-.login-tabs { display: flex; gap: 8px; padding: 6px; border-radius: 16px; background: #f5edfc; margin-bottom: 26px; }
-.login-tabs button { display:flex;align-items:center;justify-content:center;gap:8px;flex:1;background:transparent;color:#77588f;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:650;cursor:pointer; }
-.login-tabs button.active { background:white;color:#7345a4;box-shadow:0 2px 7px #9a78b81c; }
-.pin-login label { display:block;margin:16px 0 8px;font-size:14px;font-weight:650;color:#614679; }
-.pin-login select,.pin-login input { width:100%;min-height:52px;padding:12px 14px;border:1px solid #dfd0ed;border-radius:12px;background:#fdfaff;color:#53386c;font:inherit; }
-.pin-login select:focus,.pin-login input:focus { outline:2px solid #a987cc;outline-offset:2px; }
-.login-select-grid { display:grid;grid-template-columns:1fr 1fr;gap:20px; }
-.login-pin-row { display:flex;gap:12px;align-items:stretch; }
-.login-pin-row input { flex:1;min-width:0;letter-spacing:5px; }
-.login-pin-row input::placeholder { letter-spacing:0; }
-.login-pin-row button { min-width:130px; }
-.pin-login button:disabled { opacity:.55;cursor:not-allowed; }
-.qr-login-student { display:flex;gap:16px;align-items:center;padding:20px;background:#eaf8f0;border:1px solid #cde7d6;border-radius:16px;margin-top:18px;color:#4c7b60; }
-.qr-login-student strong,.qr-login-student span { display:block; }
-.qr-login-student strong { font-size:21px; }.qr-login-student span { margin-top:6px; }
-.student-pin-reset { margin-top:16px;display:flex;align-items:center;gap:7px; }
-.issued-pin { display:block;letter-spacing:8px;font-size:32px;font-weight:750;padding:18px;background:#f6efff;border-radius:14px;text-align:center;color:#68428b; }
-.guest-access { margin-top:22px;padding-top:20px;border-top:1px solid #e4d8ed; }
-.guest-access > button { width:100%; }
-.guest-points fieldset { border:0;padding:0;margin:0;min-width:0; }
-.guest-points legend { font-size:14px;font-weight:650;margin:14px 0 8px; }
-.guest-points button[type=submit] { margin-top:20px;width:100%; }
-.scan-access-note { margin:16px 0;color:#86689b;font-size:13px;line-height:1.7; }
-.scan-success { padding:16px;border-radius:12px;background:#e5f6ec;color:#396f50;font-weight:650; }
-@media(max-width:600px){.login-select-grid{grid-template-columns:1fr;gap:0}.login-pin-row{flex-direction:column}.login-tabs button{font-size:13px;padding:12px 6px}}
-.class-panel { padding: 24px; margin-bottom: 20px; }
-.class-filters { display: flex; flex-wrap: wrap; gap: 10px; }
-.class-filter { display: flex; flex-direction: column; gap: 5px; min-width: 88px; padding: 12px 16px; border: 1px solid #e7d9f4; border-radius: 16px; background: #f7f0ff; color: #70508c; cursor: pointer; font: inherit; text-align: left; }
-.class-filter:nth-child(3n) { background: #edf9f3; border-color: #d7ecdf; }
-.class-filter:nth-child(3n + 1) { background: #fff6df; border-color: #f2e6c5; }
-.class-filter span { font-size: 12px; }
-.class-filter.active { outline: 2px solid #9c72cb; outline-offset: 2px; }
-.class-filter:focus-visible { outline: 3px solid #62438b; outline-offset: 3px; }
+.pin-login {
+  max-width: 940px;
+}
+.login-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 16px;
+  background: #f5edfc;
+  margin-bottom: 26px;
+}
+.login-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  background: transparent;
+  color: #77588f;
+  border: 0;
+  border-radius: 12px;
+  padding: 13px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.login-tabs button.active {
+  background: white;
+  color: #7345a4;
+  box-shadow: 0 2px 7px #9a78b81c;
+}
+.pin-login label {
+  display: block;
+  margin: 16px 0 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #614679;
+}
+.pin-login select,
+.pin-login input {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 1px solid #dfd0ed;
+  border-radius: 12px;
+  background: #fdfaff;
+  color: #53386c;
+  font: inherit;
+}
+.pin-login select:focus,
+.pin-login input:focus {
+  outline: 2px solid #a987cc;
+  outline-offset: 2px;
+}
+.login-select-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.login-pin-row {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+.login-pin-row input {
+  flex: 1;
+  min-width: 0;
+  letter-spacing: 5px;
+}
+.login-pin-row input::placeholder {
+  letter-spacing: 0;
+}
+.login-pin-row button {
+  min-width: 130px;
+}
+.pin-login button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.qr-login-student {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 20px;
+  background: #eaf8f0;
+  border: 1px solid #cde7d6;
+  border-radius: 16px;
+  margin-top: 18px;
+  color: #4c7b60;
+}
+.qr-login-student strong,
+.qr-login-student span {
+  display: block;
+}
+.qr-login-student strong {
+  font-size: 21px;
+}
+.qr-login-student span {
+  margin-top: 6px;
+}
+.student-pin-reset {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.issued-pin {
+  display: block;
+  letter-spacing: 8px;
+  font-size: 32px;
+  font-weight: 750;
+  padding: 18px;
+  background: #f6efff;
+  border-radius: 14px;
+  text-align: center;
+  color: #68428b;
+}
+.guest-access {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid #e4d8ed;
+}
+.guest-access > button {
+  width: 100%;
+}
+.guest-points fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.guest-points legend {
+  font-size: 14px;
+  font-weight: 650;
+  margin: 14px 0 8px;
+}
+.guest-points button[type="submit"] {
+  margin-top: 20px;
+  width: 100%;
+}
+.scan-access-note {
+  margin: 16px 0;
+  color: #86689b;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.scan-success {
+  padding: 16px;
+  border-radius: 12px;
+  background: #e5f6ec;
+  color: #396f50;
+  font-weight: 650;
+}
+.school-avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.avatar {
+  overflow: hidden;
+  padding: 1px !important;
+}
+.avatar > .school-avatar {
+  transform: scale(1.16);
+  transform-origin: 50% 25%;
+}
+.user-initial > .school-avatar {
+  width: 40px;
+  height: 40px;
+  background: #f5eaff;
+  border-radius: 12px;
+}
+.my-avatar-summary {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 24px 34px;
+  margin-bottom: 24px;
+  background: linear-gradient(120deg, #fff7df, #f3edff 70%);
+}
+.my-avatar-summary > .school-avatar {
+  width: 140px;
+  height: 174px;
+  flex-shrink: 0;
+}
+.my-avatar-summary h2 {
+  margin: 8px 0 10px;
+  font-size: 25px;
+}
+.my-avatar-summary p {
+  color: #8b759c;
+  margin-bottom: 18px;
+}
+.avatar-wardrobe {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) 1fr;
+  align-items: start;
+  gap: 25px;
+}
+.avatar-showcase {
+  text-align: center;
+  padding: 26px;
+  position: sticky;
+  top: 24px;
+  background: linear-gradient(170deg, #fff9e8, #faf5ff 75%);
+}
+.avatar-stage {
+  position: relative;
+  height: 280px;
+  max-width: 230px;
+  margin: auto;
+}
+.avatar-stage > .school-avatar {
+  position: relative;
+  z-index: 1;
+}
+.avatar-stage::before {
+  content: "";
+  position: absolute;
+  inset: 25px 4px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #eadbfb, #ffedc2);
+  border: 1px dashed #cbb4df;
+}
+.avatar-stage-spark {
+  position: absolute;
+  color: #b38ad0;
+  z-index: 2;
+  font-size: 27px;
+}
+.avatar-stage-spark.one {
+  left: 4px;
+  top: 45px;
+}
+.avatar-stage-spark.two {
+  right: 0;
+  bottom: 42px;
+  color: #d4a663;
+}
+.avatar-showcase h2 {
+  margin: 14px 0 8px;
+}
+.avatar-showcase > p {
+  color: #8d769f;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.avatar-balance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 18px 0;
+  color: #9c7a30;
+}
+.avatar-style-picker {
+  margin-bottom: 18px;
+  margin-top: 20px;
+}
+.avatar-style-picker button {
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 12px 4px;
+}
+.avatar-showcase > .button {
+  width: 100%;
+}
+.avatar-saved {
+  color: #4d8664 !important;
+  font-weight: 650;
+}
+.wardrobe-catalog {
+  display: grid;
+  gap: 28px;
+}
+.wardrobe-section {
+  background: #ffffffa8;
+  padding: 24px;
+  border-radius: 22px;
+  border: 1px solid #eaddf3;
+}
+.wardrobe-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 19px;
+}
+.wardrobe-section p {
+  font-size: 13px;
+}
+.outfit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 14px;
+}
+.outfit-card {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 14px 12px 17px;
+  border: 2px solid #e9def4;
+  border-radius: 18px;
+  background: #fcf8ff;
+  color: #674e7d;
+  font: inherit;
+  cursor: pointer;
+}
+.outfit-card:nth-child(2n) {
+  background: #f0faf4;
+  border-color: #d8ecdf;
+}
+.outfit-card.selected {
+  border-color: #ad80d4;
+  box-shadow: 0 0 0 2px #ad80d42b;
+}
+.outfit-card:hover {
+  transform: translateY(-2px);
+}
+.outfit-card:focus-visible {
+  outline: 3px solid #765093;
+  outline-offset: 3px;
+}
+.outfit-card .school-avatar {
+  height: 160px;
+  max-width: 145px;
+}
+.outfit-card strong {
+  font-size: 14px;
+  margin-top: 7px;
+}
+.outfit-card > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  margin-top: 8px;
+  color: #8a719e;
+}
+.wardrobe-confirm {
+  width: min(440px, calc(100vw - 32px));
+  max-height: 90vh;
+  overflow: auto;
+  border: 1px solid #dac6ec;
+  border-radius: 24px;
+  padding: 26px;
+  text-align: center;
+  color: #644777;
+  background: #fffaff;
+}
+.wardrobe-confirm::backdrop {
+  background: #392b4d77;
+  backdrop-filter: blur(4px);
+}
+.wardrobe-confirm > .school-avatar {
+  width: 170px;
+  height: 210px;
+  margin: auto;
+}
+.wardrobe-confirm h2 {
+  font-size: 20px;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+.wardrobe-confirm p {
+  line-height: 1.7;
+}
+.wardrobe-confirm-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+.qr-login-student > .school-avatar {
+  width: 115px;
+  height: 142px;
+  flex-shrink: 0;
+}
+.qr-login-student small {
+  display: block;
+  margin-top: 10px;
+  color: #779b85;
+  font-size: 12px;
+}
+.personal-qr > .avatar {
+  width: 150px !important;
+  height: 180px !important;
+  border-radius: 28px !important;
+}
+@media (max-width: 950px) {
+  .avatar-wardrobe {
+    grid-template-columns: 1fr;
+  }
+  .avatar-showcase {
+    position: static;
+  }
+  .avatar-stage {
+    height: 260px;
+  }
+  .avatar-style-picker {
+    max-width: 330px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .avatar-showcase > .button {
+    max-width: 330px;
+  }
+}
+@media (max-width: 600px) {
+  .my-avatar-summary {
+    padding: 18px;
+    gap: 14px;
+  }
+  .my-avatar-summary > .school-avatar {
+    width: 95px;
+    height: 130px;
+  }
+  .my-avatar-summary h2 {
+    font-size: 19px;
+  }
+  .my-avatar-summary p {
+    font-size: 12px;
+  }
+  .outfit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wardrobe-section {
+    padding: 17px;
+  }
+  .qr-login-student > .school-avatar {
+    width: 85px;
+    height: 112px;
+  }
+  .qr-login-student {
+    gap: 9px;
+    padding: 12px;
+  }
+  .qr-login-student strong {
+    font-size: 19px;
+  }
+}
+@media (max-width: 600px) {
+  .login-select-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .login-pin-row {
+    flex-direction: column;
+  }
+  .login-tabs button {
+    font-size: 13px;
+    padding: 12px 6px;
+  }
+}
+.class-panel {
+  padding: 24px;
+  margin-bottom: 20px;
+}
+.class-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.class-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 88px;
+  padding: 12px 16px;
+  border: 1px solid #e7d9f4;
+  border-radius: 16px;
+  background: #f7f0ff;
+  color: #70508c;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.class-filter:nth-child(3n) {
+  background: #edf9f3;
+  border-color: #d7ecdf;
+}
+.class-filter:nth-child(3n + 1) {
+  background: #fff6df;
+  border-color: #f2e6c5;
+}
+.class-filter span {
+  font-size: 12px;
+}
+.class-filter.active {
+  outline: 2px solid #9c72cb;
+  outline-offset: 2px;
+}
+.class-filter:focus-visible {
+  outline: 3px solid #62438b;
+  outline-offset: 3px;
+}
 @media print {
   body {
     background: #fff;

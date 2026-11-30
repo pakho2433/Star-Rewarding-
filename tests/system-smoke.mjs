@@ -223,7 +223,7 @@ for (const booking of r.data.redemptions.filter(
 r = await request(teacher, { action: "export" });
 check(
   r.status === 200 &&
-    r.data.schemaVersion === 2 &&
+    r.data.schemaVersion === 3 &&
     r.data.ledger.length > 3 &&
     !("sessions" in r.data),
   "Teacher backup contains records without session tokens",

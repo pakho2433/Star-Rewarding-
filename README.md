@@ -31,6 +31,14 @@
 
 ## 功能與規則
 
+學生可在「我的 Avatar」選男生／女生造型、預覽及儲存。每位學生預設都有中性校服 Avatar；未選造型前不推斷學生性別。學校校服及體育服永久免費，顏色參考用戶提供的校服相片，以通用卡通 SVG 繪製，不儲存或展示學生原相。
+
+服飾商店提供星際探險裝、彩虹休閒裝及小小藝術家，每套 50 分。確認購買後會原子扣分、永久解鎖並穿上；重試及重複購買不會再次扣分。已購服飾可免費換穿，未購買及餘額不足會由後台拒絕，支出列入「服飾購買」積分紀錄。
+
+學生帳戶、自己的 QR 頁、老師學生名單及掃碼頁均顯示雲端保存的 Avatar。每次開啟掃碼連結均重新讀取，已開啟的掃碼頁在可見時每 10 秒更新，切回頁面亦刷新；更新不會清空正在輸入的 PIN。登入帳戶每 15 秒刷新，老師掃碼視窗使用該學生的最新資料。現有 QR 不需重印。
+
+Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items。兩個新表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 3 包含外觀、擁有權及購買流水。
+
 學科加分：Good participation、Outstanding academic、Great improvement、Homework on time。
 
 行為加分：Helpful、Kindness、Responsibility。活動加分：ECA、Good performance、Award。

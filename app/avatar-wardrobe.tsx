@@ -1,0 +1,289 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, LockKeyhole, Shirt, Star, ShoppingBag } from "lucide-react";
+import SchoolAvatar, { type AvatarProfile } from "./school-avatar";
+export type Outfit = { id: string; zh: string; en: string; cost: number };
+type Props = {
+  student: AvatarProfile & {
+    id: string;
+    zh: string;
+    en: string;
+    balance: number;
+  };
+  outfits: Outfit[];
+  owned: string[];
+  lang: "zh" | "en";
+  busy: boolean;
+  action: (body: Record<string, unknown>) => Promise<unknown>;
+};
+export default function AvatarWardrobe({
+  student,
+  outfits,
+  owned,
+  lang,
+  busy,
+  action,
+}: Props) {
+  const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  const [style, setStyle] = useState(student.avatar_style ?? "neutral"),
+    [outfit, setOutfit] = useState(student.avatar_outfit ?? "uniform"),
+    [purchase, setPurchase] = useState<Outfit | null>(null),
+    [saved, setSaved] = useState(false);
+  const purchaseId = useRef<string | null>(null);
+  const dialog = useRef<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    if (purchase) dialog.current?.showModal();
+  }, [purchase]);
+  useEffect(() => {
+    setStyle(student.avatar_style ?? "neutral");
+    setOutfit(student.avatar_outfit ?? "uniform");
+  }, [student.id, student.avatar_style, student.avatar_outfit]);
+  const validStyle = style === "boy" || style === "girl";
+  const isOwned = (o: Outfit) => o.cost === 0 || owned.includes(o.id);
+  const select = (o: Outfit) => {
+    setSaved(false);
+    if (isOwned(o)) setOutfit(o.id);
+    else {
+      purchaseId.current = crypto.randomUUID();
+      setPurchase(o);
+    }
+  };
+  return (
+    <section className="avatar-wardrobe">
+      <div className="avatar-showcase panel">
+        <div className="avatar-stage">
+          <span className="avatar-stage-spark one">✦</span>
+          <span className="avatar-stage-spark two">✧</span>
+          <SchoolAvatar
+            profile={{ avatar_style: style, avatar_outfit: outfit }}
+            label={t("我的造型預覽", "My avatar preview")}
+          />
+        </div>
+        <h2>{lang === "zh" ? student.zh : student.en}</h2>
+        <p>{t("你的模樣，由你決定。", "Your look, your choice.")}</p>
+        <strong className="avatar-balance">
+          <Star size={18} />
+          {student.balance} {t("可用積分", "available points")}
+        </strong>
+        <div
+          className="login-tabs avatar-style-picker"
+          aria-label={t("選擇造型", "Choose avatar style")}
+        >
+          <button
+            disabled={busy}
+            aria-pressed={style === "boy"}
+            className={style === "boy" ? "active" : ""}
+            onClick={() => {
+              setStyle("boy");
+              setSaved(false);
+            }}
+          >
+            {t("男生造型", "Boy style")}
+          </button>
+          <button
+            disabled={busy}
+            aria-pressed={style === "girl"}
+            className={style === "girl" ? "active" : ""}
+            onClick={() => {
+              setStyle("girl");
+              setSaved(false);
+            }}
+          >
+            {t("女生造型", "Girl style")}
+          </button>
+        </div>
+        {!validStyle && (
+          <p>
+            {t(
+              "先選擇男生或女生造型，再儲存。",
+              "Choose a boy or girl style before saving.",
+            )}
+          </p>
+        )}
+        <button
+          className="button primary"
+          disabled={busy || !validStyle}
+          onClick={async () => {
+            if (
+              await action({ action: "avatar_save", style, outfitId: outfit })
+            )
+              setSaved(true);
+          }}
+        >
+          <Check size={18} />
+          {t("儲存我的造型", "Save my avatar")}
+        </button>
+        {saved && (
+          <p className="avatar-saved" role="status">
+            {t(
+              "已儲存！老師掃 QR 即可看見最新造型。",
+              "Saved! Your latest avatar appears when your QR is scanned.",
+            )}
+          </p>
+        )}
+      </div>
+      <div className="wardrobe-catalog">
+        <section className="wardrobe-section">
+          <div className="section-heading">
+            <div>
+              <h2>
+                <Shirt size={20} />
+                {t("我的免費服飾", "My free outfits")}
+              </h2>
+              <p>
+                {t(
+                  "校服與體育服，免費自由換穿。",
+                  "Switch between school uniform and PE kit for free.",
+                )}
+              </p>
+            </div>
+            <span className="pill behavior">FREE</span>
+          </div>
+          <div className="outfit-grid">
+            {outfits
+              .filter((o) => o.cost === 0)
+              .map((o) => (
+                <button
+                  disabled={busy}
+                  key={o.id}
+                  className={
+                    "outfit-card " + (outfit === o.id ? "selected" : "")
+                  }
+                  aria-pressed={outfit === o.id}
+                  onClick={() => select(o)}
+                >
+                  <SchoolAvatar
+                    profile={{ avatar_style: style, avatar_outfit: o.id }}
+                    label={t(o.zh, o.en)}
+                  />
+                  <strong>{t(o.zh, o.en)}</strong>
+                  <span>{t("免費 · 已擁有", "Free · Owned")}</span>
+                </button>
+              ))}
+          </div>
+        </section>
+        <section className="wardrobe-section">
+          <div className="section-heading">
+            <div>
+              <h2>
+                <ShoppingBag size={20} />
+                {t("星賞服飾商店", "Star style shop")}
+              </h2>
+              <p>
+                {t(
+                  "用努力賺來的積分，換一個新造型。",
+                  "Treat your avatar with points you have earned.",
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="outfit-grid">
+            {outfits
+              .filter((o) => o.cost > 0)
+              .map((o) => (
+                <button
+                  disabled={busy}
+                  key={o.id}
+                  className={
+                    "outfit-card " + (outfit === o.id ? "selected" : "")
+                  }
+                  aria-pressed={outfit === o.id}
+                  onClick={() => select(o)}
+                >
+                  <SchoolAvatar
+                    profile={{ avatar_style: style, avatar_outfit: o.id }}
+                    label={t(o.zh, o.en)}
+                  />
+                  <strong>{t(o.zh, o.en)}</strong>
+                  <span>
+                    {isOwned(o) ? (
+                      <>
+                        <Check size={14} />
+                        {t("已擁有 · 免費換穿", "Owned · Change for free")}
+                      </>
+                    ) : (
+                      <>
+                        <LockKeyhole size={13} />
+                        {o.cost} {t("分 · 購買", "points · Buy")}
+                      </>
+                    )}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </section>
+      </div>
+      {purchase && (
+        <dialog
+          ref={dialog}
+          className="wardrobe-confirm"
+          aria-labelledby="outfit-confirm-title"
+          onCancel={(e) => {
+            if (busy) e.preventDefault();
+            else setPurchase(null);
+          }}
+        >
+          <SchoolAvatar
+            profile={{ avatar_style: style, avatar_outfit: purchase.id }}
+            label={t(purchase.zh, purchase.en)}
+          />
+          <h2 id="outfit-confirm-title">
+            {t("購買並穿上", "Buy and wear")} · {t(purchase.zh, purchase.en)}
+          </h2>
+          <p>
+            {t(
+              `花費 ${purchase.cost} 分，購買後可永久換穿。`,
+              `Spend ${purchase.cost} points to own this outfit permanently.`,
+            )}
+          </p>
+          <p>
+            {t("購買後餘額", "Balance after purchase")}：
+            {student.balance - purchase.cost}
+          </p>
+          {!validStyle && (
+            <p className="form-error">
+              {t(
+                "請先選擇男生或女生造型。",
+                "Choose a boy or girl style first.",
+              )}
+            </p>
+          )}
+          {student.balance < purchase.cost && (
+            <p className="form-error">
+              {t(
+                "積分不足，繼續努力儲分吧！",
+                "Not enough points yet. Keep earning!",
+              )}
+            </p>
+          )}
+          <div className="wardrobe-confirm-actions">
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={() => setPurchase(null)}
+            >
+              {t("取消", "Cancel")}
+            </button>
+            <button
+              className="button primary"
+              disabled={busy || !validStyle || student.balance < purchase.cost}
+              onClick={async () => {
+                const result = await action({
+                  action: "avatar_buy",
+                  style,
+                  outfitId: purchase.id,
+                  requestId: purchaseId.current,
+                });
+                if (result) {
+                  setPurchase(null);
+                  setSaved(true);
+                }
+              }}
+            >
+              {t("確認購買", "Confirm purchase")}
+            </button>
+          </div>
+        </dialog>
+      )}
+    </section>
+  );
+}
