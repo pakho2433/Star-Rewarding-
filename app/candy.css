@@ -1660,6 +1660,39 @@ legend,
     font-size: 15px;
   }
 }
+.modal-header h2,
+.modal-student strong,
+.category-buttons .chosen,
+.segmented .selected,
+.amount-field,
+.amount-field input,
+.modal-summary strong {
+  color: #8455b2;
+}
+.segmented button,
+.preset-points button,
+.modal-student small,
+.modal-student > span:last-child,
+.modal-copy,
+.pickup-note {
+  color: #9477a8;
+}
+.amount-field.deduct,
+.amount-field.deduct input,
+.segmented .selected.deduct {
+  color: #b36487;
+}
+.reserved,
+.redemption {
+  color: #9d792e;
+}
+.collected {
+  color: #4e8b65;
+}
+.cancelled,
+.refund {
+  color: #8a719e;
+}
 @media print {
   body {
     background: #fff;
