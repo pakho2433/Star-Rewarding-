@@ -2147,6 +2147,45 @@ legend,
     padding: 12px 6px;
   }
 }
+.friend-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  margin: 16px 0 22px;
+  border: 1px solid #e1cdef;
+  border-radius: 14px;
+  background: #f6edff;
+  cursor: pointer;
+}
+.friend-option input[type="checkbox"] {
+  appearance: auto;
+  width: 19px;
+  height: 19px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: #9362c7;
+}
+.friend-option span {
+  display: grid;
+  gap: 6px;
+}
+.friend-option strong {
+  font-size: 14px;
+  color: #8153a2;
+}
+.friend-option small {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #987baa;
+}
+.booking-friend {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #9669b0 !important;
+  font-size: 12px;
+}
 .class-panel {
   padding: 24px;
   margin-bottom: 20px;

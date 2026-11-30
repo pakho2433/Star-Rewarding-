@@ -41,6 +41,13 @@ import {
   KeyRound,
   Shirt,
   Flower2,
+  Leaf,
+  Cookie,
+  CupSoda,
+  PackageOpen,
+  Ruler,
+  PenLine,
+  Utensils,
 } from "lucide-react";
 import {
   identities,
@@ -76,6 +83,7 @@ type Booking = {
   slot: string;
   status: string;
   created_at: string;
+  friend_count?: number;
 };
 type GiftType = (typeof giftCatalog)[number];
 type Data = {
@@ -135,6 +143,14 @@ const errors: Record<string, [string, string]> = {
   ],
   INSUFFICIENT_POINTS: ["積分不足", "Insufficient points"],
   OUT_OF_STOCK: ["禮物已換完", "Gift is out of stock"],
+  GIFT_UNAVAILABLE: [
+    "這款禮物已下架，請選其他禮物。",
+    "This gift is no longer available. Please choose another.",
+  ],
+  INVALID_FRIEND: [
+    "只有午餐獎勵可加分帶多 1 位朋友。",
+    "Only the lunch reward supports one extra friend.",
+  ],
   SLOT_FULL: ["這個時段已滿，請選另一時段", "This pickup time is full"],
   INVALID_STATUS: [
     "預約狀態已更新，請重新整理",
@@ -171,20 +187,67 @@ function Avatar({ s }: { s: { en: string; color?: string } & AvatarProfile }) {
 }
 function GiftArt({ g }: { g: GiftType }) {
   const I =
-    g.icon === "pencil"
-      ? Pencil
-      : g.icon === "book"
-        ? NotebookPen
-        : g.icon === "bottle"
-          ? BottleWine
-          : Award;
+    (
+      {
+        pencil: Pencil,
+        book: NotebookPen,
+        bottle: BottleWine,
+        seaweed: Leaf,
+        snack: Cookie,
+        juice: CupSoda,
+        "blind-box": PackageOpen,
+        ruler: Ruler,
+        pen: PenLine,
+        camera: Camera,
+        lunch: Utensils,
+      } as Record<string, typeof Pencil>
+    )[g.icon] ?? Award;
   return (
     <div className={"gift-art " + g.color}>
       <span className="art-orbit" />
       <Star className="art-star a" />
       <Star className="art-star b" />
       <div className="art-object">
-        <I size={64} strokeWidth={1.4} />
+        {g.icon === "capybara" ? (
+          <svg width="80" height="80" viewBox="0 0 80 80" aria-hidden="true">
+            <ellipse
+              cx="40"
+              cy="68"
+              rx="28"
+              ry="5"
+              fill="#946746"
+              opacity=".12"
+            />
+            <path
+              d="M17 48c0-15 9-22 24-22 17 0 25 11 25 25v13H53v-8H31v8H19Z"
+              fill="#bf9367"
+            />
+            <circle cx="27" cy="25" r="7" fill="#aa7955" />
+            <circle cx="54" cy="25" r="7" fill="#aa7955" />
+            <rect x="19" y="23" width="43" height="32" rx="14" fill="#cba579" />
+            <path
+              d="M28 38h5m13 0h5"
+              stroke="#644d3d"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+            <ellipse cx="40" cy="45" rx="13" ry="7" fill="#dec39d" />
+            <path
+              d="M37 43h6m-3 1v4"
+              stroke="#785a44"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M23 61v5m34-5v5"
+              stroke="#a47652"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : (
+          <I size={64} strokeWidth={1.4} />
+        )}
       </div>
     </div>
   );
@@ -285,6 +348,7 @@ export default function Spark() {
     [reason, setReason] = useState("participation"),
     [amount, setAmount] = useState("5"),
     [note, setNote] = useState("");
+  const [withFriend, setWithFriend] = useState(false);
   const [pinStudent, setPinStudent] = useState<Student | null>(null),
     [issuedPin, setIssuedPin] = useState("");
   const [origin, setOrigin] = useState(""),
@@ -415,6 +479,11 @@ export default function Spark() {
       minute: "2-digit",
     }).format(new Date(v));
   const qrUrl = (s: Student) => origin + "/?student=" + s.token;
+  const activeGifts = data.gifts.filter((g) => g.active !== false);
+  const featuredGift = activeGifts[0];
+  const redemptionCost = redeem
+    ? redeem.cost + (withFriend ? (redeem.friendCost ?? 0) : 0)
+    : 0;
   const teacher = data.user?.role === "teacher",
     me = data.students[0],
     pending = data.redemptions.filter((r) => r.status === "reserved").length;
@@ -1224,25 +1293,28 @@ export default function Spark() {
                           </div>
                           <Gift size={21} />
                         </div>
-                        <div className="featured">
-                          <GiftArt g={data.gifts[0]} />
-                          <div>
-                            <span className="eyebrow">
-                              {t("人氣小獎勵", "A LITTLE FAVORITE")}
-                            </span>
-                            <h2>{name(data.gifts[0])}</h2>
-                            <p>
-                              <Star size={15} />
-                              30 {t("分，換一份小確幸", "points of happiness")}
-                            </p>
-                            <button
-                              className="button secondary"
-                              onClick={() => setView("gifts")}
-                            >
-                              {t("探索禮物", "Explore gifts")}
-                            </button>
+                        {featuredGift && (
+                          <div className="featured">
+                            <GiftArt g={featuredGift} />
+                            <div>
+                              <span className="eyebrow">
+                                {t("人氣小獎勵", "A LITTLE FAVORITE")}
+                              </span>
+                              <h2>{name(featuredGift)}</h2>
+                              <p>
+                                <Star size={15} />
+                                {featuredGift.cost}{" "}
+                                {t("分，換一份小確幸", "points of happiness")}
+                              </p>
+                              <button
+                                className="button secondary"
+                                onClick={() => setView("gifts")}
+                              >
+                                {t("探索禮物", "Explore gifts")}
+                              </button>
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </section>
                     </div>
                     <section className="panel recent">
@@ -1552,14 +1624,20 @@ export default function Spark() {
                       </strong>
                     </div>
                     <div className="gift-grid">
-                      {data.gifts.map((g) => (
+                      {activeGifts.map((g) => (
                         <article className="gift-card panel" key={g.id}>
                           <GiftArt g={g} />
                           <div className="gift-body">
                             <div className="gift-meta">
                               <span>{t("成長獎勵", "GROWTH REWARD")}</span>
                               <span>
-                                {t("庫存", "Stock")} {g.stock}
+                                {g.stock === null ? (
+                                  t("不限量", "Unlimited")
+                                ) : (
+                                  <>
+                                    {t("庫存", "Stock")} {g.stock}
+                                  </>
+                                )}
                               </span>
                             </div>
                             <h2>{name(g)}</h2>
@@ -1574,16 +1652,17 @@ export default function Spark() {
                                 className="button primary"
                                 disabled={
                                   teacher ||
-                                  g.stock <= 0 ||
+                                  (g.stock !== null && g.stock <= 0) ||
                                   (me?.balance ?? 0) < g.cost
                                 }
                                 onClick={() => {
                                   setRedeem(g);
+                                  setWithFriend(false);
                                   setSlot("");
                                   requestId.current = null;
                                 }}
                               >
-                                {g.stock <= 0
+                                {g.stock !== null && g.stock <= 0
                                   ? t("已換完", "Sold out")
                                   : teacher
                                     ? t("學生兌換", "Student reward")
@@ -1655,6 +1734,15 @@ export default function Spark() {
                             <p>
                               {name(s)} · {r.cost} {t("分", "pts")}
                             </p>
+                            {r.friend_count === 1 && (
+                              <p className="booking-friend">
+                                <Users size={15} />
+                                {t(
+                                  "包括多 1 位朋友",
+                                  "Includes one extra friend",
+                                )}
+                              </p>
+                            )}
                             <div className="booking-time">
                               <CalendarDays size={18} />
                               {date(r.slot)}
@@ -2130,6 +2218,7 @@ export default function Spark() {
                 await action({
                   action: "redeem",
                   giftId: redeem.id,
+                  friendCount: withFriend ? 1 : 0,
                   slot,
                   requestId: requestId.current,
                 })
@@ -2151,10 +2240,34 @@ export default function Spark() {
                 <h2>{name(redeem)}</h2>
                 <strong>
                   <Star size={17} />
-                  {redeem.cost} {t("分", "pts")}
+                  {redemptionCost} {t("分", "pts")}
                 </strong>
               </div>
             </div>
+            {(redeem.friendCost ?? 0) > 0 && (
+              <label className="friend-option">
+                <input
+                  type="checkbox"
+                  checked={withFriend}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setWithFriend(e.target.checked);
+                    requestId.current = null;
+                  }}
+                />
+                <span>
+                  <strong>
+                    {t("帶多 1 位朋友", "Bring one extra friend")}
+                  </strong>
+                  <small>
+                    {t(
+                      `另加 ${redeem.friendCost} 分，合共 ${redeem.cost + (redeem.friendCost ?? 0)} 分，由你的帳戶扣除。`,
+                      `Add ${redeem.friendCost} points: ${redeem.cost + (redeem.friendCost ?? 0)} points in total, paid from your account.`,
+                    )}
+                  </small>
+                </span>
+              </label>
+            )}
             <label className="field-label" htmlFor="pickup">
               {t("選擇領取時間（香港時間）", "Choose pickup time (Hong Kong)")}
             </label>
@@ -2181,22 +2294,34 @@ export default function Spark() {
             <div className="modal-summary">
               {t("兌換後積分", "Balance after redemption")}
               <strong>
-                {(me?.balance ?? 0) - redeem.cost} {t("分", "pts")}
+                {(me?.balance ?? 0) - redemptionCost} {t("分", "pts")}
               </strong>
             </div>
             <p className="muted modal-copy">
               {t(
-                "確認後即時扣分及保留庫存；未領取前可取消，積分會自動退回。",
-                "Confirmation deducts points and reserves stock. Cancel before collection for an automatic refund.",
+                "確認後會扣除顯示的總分並預約領取；未領取前取消可全數退回積分。",
+                "Confirmation deducts the displayed total and books pickup. Cancel before collection for a full points refund.",
               )}
             </p>
-            <button className="button primary full" disabled={busy || !slot}>
+            {(me?.balance ?? 0) < redemptionCost && (
+              <p className="form-error" role="alert">
+                {t(
+                  "積分不足，請選擇其他兌換選項。",
+                  "Not enough points for this option.",
+                )}
+              </p>
+            )}
+            <button
+              className="button primary full"
+              disabled={busy || !slot || (me?.balance ?? 0) < redemptionCost}
+            >
               {busy ? (
                 <LoaderCircle className="spin" size={18} />
               ) : (
                 <Gift size={18} />
               )}{" "}
-              {t("確認兌換及預約", "Confirm redemption & booking")}
+              {t("確認兌換及預約", "Confirm redemption & booking")} ·{" "}
+              {redemptionCost} {t("分", "pts")}
             </button>
           </form>
         </Modal>
@@ -2215,8 +2340,8 @@ export default function Spark() {
           <p className="modal-copy">
             {confirm.action === "cancel"
               ? t(
-                  "取消後，積分及禮物庫存會即時退回。",
-                  "Points and gift stock will be refunded immediately.",
+                  "取消後，已扣積分會即時全數退回，包括朋友加購分數。",
+                  "All points will be refunded immediately, including any extra friend cost.",
                 )
               : t(
                   "確認後會標記為已領取，此預約不能再取消退款。",

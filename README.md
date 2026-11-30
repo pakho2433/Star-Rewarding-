@@ -37,7 +37,7 @@
 
 學生帳戶、自己的 QR 頁、老師學生名單及掃碼頁均顯示雲端保存的 Avatar。每次開啟掃碼連結均重新讀取，已開啟的掃碼頁在可見時每 10 秒更新，切回頁面亦刷新；更新不會清空正在輸入的 PIN。登入帳戶每 15 秒刷新，老師掃碼視窗使用該學生的最新資料。現有 QR 不需重印。
 
-Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items。兩個表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 4 包含外觀、擁有權、購買流水及自學練習紀錄。
+Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items。兩個表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 6 包含外觀、擁有權、購買流水、自學練習、已下架禮物及午餐朋友加購紀錄。
 
 學生登入後可到「自學園地」選擇 P3 或 P5 英文時態練習。P3 提供 Simple present、Present continuous、Simple past 三組，使用較短句子及日常詞彙；P5 提供這三種時態，加上 Future tense（will）、Present perfect、Mixed tenses，共六組。合計九組，每組五題。每題須選對動詞並點選圈出正確時間提示詞，才算答對一題。Look! / Listen! 亦作為現在進行式的情境提示。練習及積分紀錄均標示級別，學生可自行切換級別。
 
@@ -51,7 +51,13 @@ Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfit
 
 三大類亦有減分原因，例如欠交或遲交功課、擾亂、待人不善、遲到、無故缺席和違反活動規則。減分可令餘額為負；餘額不足不能換禮物。
 
-四款測試禮物：30 / 60 / 100 / 150 分。預約時段：往後 21 日的星期一至五 12:30 / 15:30 / 16:00，每時段 3 個名額，全部香港時間。測試領取地點為學校獎勵站，尚未加入學校假期。
+目前商店有 11 款獎勵，測試版全部不限量（資料庫 stock 為 NULL，前端顯示「不限量」）：紫菜1包 10 分、小包零食 30 分、果汁 50 分、精美筆記簿 100 分、小籠包盲盒 100 分、水豚捏捏 100 分、iPhone間尺 50 分、原子筆 50 分、老師請食小食 200 分、與老師合照一張 200 分、老師請你食lunch 400 分。
+
+午餐可勾選加 150 分帶多 1 位朋友，合共 550 分，由兌換學生的帳戶扣除；確認頁顯示總價及兌換後餘額，預約記錄顯示朋友人數。只限午餐、最多 1 位朋友，後台核算價錢及核對重試的選項；取消時連加購分數全數退回。帶朋友的午餐仍算一項獎勵預約。其他禮物不接受此選項。
+
+原本四款虛構禮物已下架，不能建立新兌換；資料庫保留其名稱及關聯，舊積分及預約仍可查閱，原有待領取預約仍可取消退款或確認領取。商店和首頁推薦只顯示仍上架的禮物。數字庫存仍受後台檢查，不限量獎勵不會被當作零庫存或負庫存。
+
+預約時段：往後 21 日的星期一至五 12:30 / 15:30 / 16:00，每時段 3 項預約，全部香港時間。測試領取地點為學校獎勵站，尚未加入學校假期。
 
 加減分及兌換均使用 UUID 防止一般重試重複入帳。資料庫交易同時檢查餘額、庫存及預約名額；取消只退款一次，已領取不可退款。所有加減分及退款保留流水紀錄和時間。
 
@@ -94,9 +100,10 @@ TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm test
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:login
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study:p3
+TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:gifts
 ```
 
-另有 21 項 PIN 測試涵蓋兩種登入、全部學生身份隔離、錯誤班別／QR、登入鎖定、重設及 session 撤銷。測試須提供本機私密 credential JSON（id、role、class、pin），請勿加入 Git。28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額及庫存競爭、流水對帳、登出撤銷。測試只准從 localhost 代理執行；勿改為真實學生資料庫。
+另有 21 項 PIN 測試涵蓋兩種登入、全部學生身份隔離、錯誤班別／QR、登入鎖定、重設及 session 撤銷。測試須提供本機私密 credential JSON（id、role、class、pin），請勿加入 Git。28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額與庫存模式、流水對帳、登出撤銷。25 項禮物測試核對 11 款名稱、價格、不限量、下架保護、兌換與全數退款，以及午餐 400 + 朋友 150 分的後台核算和重試保護。`tests/gift-transactions.sql` 以完整回滾測試下架禮物退款、有限庫存售罄及只有 450 分時可換 400 分午餐、但不可換 550 分朋友方案。測試只用原有 7A 虛構學生，勿改為真實學生資料庫。
 
 自學的 25 項 API 測試涵蓋九組題庫、動詞與時間提示詞雙重批改、0 / 1 / 2 分門檻、香港日期、進步補差額、交卷重試、並行每日上限、達上限繼續練習、身份隔離及流水對帳。另有 12 項 P3 測試核對三組批改、級別紀錄、進步補差額及跨 P3／P5 共用每日額度。只使用原有 7A 虛構學生。`scripts/english-tense-bank.mjs` 及 `scripts/p3-tense-bank.mjs` 是資料庫種子及測試參照，不可在瀏覽器程式中匯入。
 

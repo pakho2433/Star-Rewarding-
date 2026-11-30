@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-if (!process.env.TEST_CREDENTIALS_FILE) throw Error("Set TEST_CREDENTIALS_FILE to a private local PIN credential file.");
-const credentials = JSON.parse(await readFile(process.env.TEST_CREDENTIALS_FILE, "utf8"));
+if (!process.env.TEST_CREDENTIALS_FILE)
+  throw Error(
+    "Set TEST_CREDENTIALS_FILE to a private local PIN credential file.",
+  );
+const credentials = JSON.parse(
+  await readFile(process.env.TEST_CREDENTIALS_FILE, "utf8"),
+);
 const origin = process.env.TEST_ORIGIN ?? "http://127.0.0.1:5175";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname))
   throw Error("Run mutating tests only on local test data.");
@@ -37,9 +42,14 @@ async function request(cookie, body, customOrigin = origin) {
   };
 }
 async function login(identity) {
-  const user = credentials.find(c => c.id === identity);
+  const user = credentials.find((c) => c.id === identity);
   if (!user) throw Error("Missing test credential");
-  const r = await request("", { action: "login", identity, classId: user.class, pin: user.pin });
+  const r = await request("", {
+    action: "login",
+    identity,
+    classId: user.class,
+    pin: user.pin,
+  });
   assert.equal(r.status, 200);
   return r.cookie;
 }
@@ -56,7 +66,11 @@ r = await request(
 );
 check(r.status === 403, "Cross-origin writes rejected");
 r = await request(teacher);
-check(r.data.students.length === credentials.filter(c=>c.role==='student').length, "Teacher sees all registered students");
+check(
+  r.data.students.length ===
+    credentials.filter((c) => c.role === "student").length,
+  "Teacher sees all registered students",
+);
 const initial = r.data.students.find((s) => s.id === "student-01").balance;
 let key = randomUUID();
 const award = {
@@ -107,20 +121,22 @@ check(
   "Student sees only own records",
 );
 const before = r.data.students[0].balance,
-  stock = r.data.gifts.find((g) => g.id === "pencil").stock,
+  stock = r.data.gifts.find((g) => g.id === "seaweed").stock,
+  giftCost = r.data.gifts.find((g) => g.id === "seaweed").cost,
   slot = r.data.slots.find((s) => s.remaining === 3).slot;
 key = randomUUID();
-const redeem = { action: "redeem", giftId: "pencil", slot, requestId: key };
+const redeem = { action: "redeem", giftId: "seaweed", slot, requestId: key };
 r = await request(a, redeem);
 check(
   r.status === 200 &&
-    r.data.students[0].balance === before - 30 &&
-    r.data.gifts.find((g) => g.id === "pencil").stock === stock - 1,
-  "Redemption atomically deducts points and stock",
+    r.data.students[0].balance === before - giftCost &&
+    r.data.gifts.find((g) => g.id === "seaweed").stock ===
+      (stock === null ? null : stock - 1),
+  "Redemption deducts the server price and respects stock mode",
 );
 r = await request(a, redeem);
 check(
-  r.data.students[0].balance === before - 30 &&
+  r.data.students[0].balance === before - giftCost &&
     r.data.redemptions.filter((b) => b.id === key).length === 1,
   "Retried redemption does not double charge",
 );
@@ -132,7 +148,7 @@ r = await request(a, { action: "cancel", id: key });
 check(
   r.status === 200 &&
     r.data.students[0].balance === before &&
-    r.data.gifts.find((g) => g.id === "pencil").stock === stock,
+    r.data.gifts.find((g) => g.id === "seaweed").stock === stock,
   "Cancellation refunds points and stock",
 );
 r = await request(a, { action: "cancel", id: key });
@@ -152,7 +168,7 @@ r = await request(a, { action: "cancel", id: key });
 check(r.status === 409, "Collected gift cannot be refunded");
 r = await request(c, {
   action: "redeem",
-  giftId: "trophy",
+  giftId: "pretty-notebook",
   slot,
   requestId: randomUUID(),
 });
@@ -172,7 +188,7 @@ const responses = await Promise.all(
   Array.from({ length: 4 }, () =>
     request(b, {
       action: "redeem",
-      giftId: "pencil",
+      giftId: "seaweed",
       slot: slot2,
       requestId: randomUUID(),
     }),
@@ -196,34 +212,44 @@ for (const booking of r.data.redemptions.filter(
 ))
   await request(b, { action: "cancel", id: booking.id });
 r = await request(b);
-const bottleStock = r.data.gifts.find((g) => g.id === "bottle").stock;
+const stockGift =
+  r.data.gifts.find((g) => g.active && g.stock !== null) ??
+  r.data.gifts.find((g) => g.id === "juice");
+const bottleStock = stockGift.stock;
 const slots = r.data.slots
   .filter((s) => s.remaining === 3)
-  .slice(0, bottleStock + 1);
+  .slice(0, bottleStock === null ? 4 : bottleStock + 1);
+const inventoryKeys = slots.map(() => randomUUID());
 const sold = await Promise.all(
-  slots.map((s) =>
+  slots.map((s, i) =>
     request(b, {
       action: "redeem",
-      giftId: "bottle",
+      giftId: stockGift.id,
       slot: s.slot,
-      requestId: randomUUID(),
+      requestId: inventoryKeys[i],
     }),
   ),
 );
 check(
-  sold.filter((r) => r.status === 200).length === bottleStock &&
-    sold.some((r) => r.data.error === "OUT_OF_STOCK"),
-  "Concurrent redemptions cannot oversell stock",
+  bottleStock === null
+    ? sold.every(
+        (r) =>
+          r.status === 200 &&
+          r.data.gifts.find((g) => g.id === stockGift.id).stock === null,
+      )
+    : sold.filter((r) => r.status === 200).length === bottleStock &&
+        sold.some((r) => r.data.error === "OUT_OF_STOCK"),
+  "Concurrent redemptions respect finite or unlimited stock",
 );
 r = await request(b);
 for (const booking of r.data.redemptions.filter(
-  (v) => v.gift_id === "bottle" && v.status === "reserved",
+  (v) => inventoryKeys.includes(v.id) && v.status === "reserved",
 ))
   await request(b, { action: "cancel", id: booking.id });
 r = await request(teacher, { action: "export" });
 check(
   r.status === 200 &&
-    r.data.schemaVersion === 4 &&
+    r.data.schemaVersion === 6 &&
     r.data.ledger.length > 3 &&
     !("sessions" in r.data),
   "Teacher backup contains records without session tokens",

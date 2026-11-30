@@ -1,10 +1,10 @@
 CREATE TABLE public.spark_identities(id text PRIMARY KEY,profile jsonb NOT NULL);
 CREATE TABLE public.spark_students(id text PRIMARY KEY REFERENCES public.spark_identities(id),zh text NOT NULL,en text NOT NULL,class text NOT NULL,no text NOT NULL,token text UNIQUE NOT NULL,color text NOT NULL,balance integer NOT NULL DEFAULT 0);
-CREATE TABLE public.spark_gifts(id text PRIMARY KEY,profile jsonb NOT NULL,cost integer NOT NULL CHECK(cost>0),stock integer NOT NULL CHECK(stock>=0));
+CREATE TABLE public.spark_gifts(id text PRIMARY KEY,profile jsonb NOT NULL,cost integer NOT NULL CHECK(cost>0),stock integer CHECK(stock>=0),active boolean NOT NULL DEFAULT true,sort_order integer NOT NULL DEFAULT 0,friend_cost integer NOT NULL DEFAULT 0 CHECK(friend_cost>=0));
 CREATE TABLE public.spark_reasons(id text PRIMARY KEY,category text NOT NULL,sign integer NOT NULL CHECK(sign IN (-1,1)));
 CREATE TABLE public.spark_ledger(id text PRIMARY KEY,student_id text NOT NULL REFERENCES public.spark_students(id),delta integer NOT NULL CHECK(delta!=0),category text NOT NULL,reason text NOT NULL,note text NOT NULL DEFAULT '',actor text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX spark_ledger_student_time ON public.spark_ledger(student_id,created_at DESC);
-CREATE TABLE public.spark_redemptions(id text PRIMARY KEY,student_id text NOT NULL REFERENCES public.spark_students(id),gift_id text NOT NULL REFERENCES public.spark_gifts(id),cost integer NOT NULL,slot text NOT NULL,status text NOT NULL DEFAULT 'reserved' CHECK(status IN ('reserved','cancelled','collected')),created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE public.spark_redemptions(id text PRIMARY KEY,student_id text NOT NULL REFERENCES public.spark_students(id),gift_id text NOT NULL REFERENCES public.spark_gifts(id),cost integer NOT NULL,slot text NOT NULL,status text NOT NULL DEFAULT 'reserved' CHECK(status IN ('reserved','cancelled','collected')),created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),friend_count integer NOT NULL DEFAULT 0 CHECK(friend_count BETWEEN 0 AND 1));
 CREATE INDEX spark_redemption_student ON public.spark_redemptions(student_id);
 CREATE INDEX spark_redemption_gift ON public.spark_redemptions(gift_id);
 CREATE INDEX spark_redemption_slot ON public.spark_redemptions(slot,status);
@@ -159,7 +159,7 @@ CREATE OR REPLACE FUNCTION public.spark_api(p_session text,p_body jsonb) RETURNS
 DECLARE
  action text:=coalesce(p_body->>'action','read');
  actor_id text; actor_profile jsonb; teacher boolean; result jsonb; study_response jsonb:='{}'::jsonb;
- key text:=p_body->>'requestId'; student text:=p_body->>'studentId'; delta integer;
+ key text:=p_body->>'requestId'; student text:=p_body->>'studentId'; delta integer; chosen_friends integer:=0; total_cost integer;
  gift public.spark_gifts%ROWTYPE; booking public.spark_redemptions%ROWTYPE;
  outfit public.spark_outfits%ROWTYPE; item public.spark_avatar_items%ROWTYPE; chosen_style text:=p_body->>'style';
  credential public.spark_credentials%ROWTYPE; login_student text;
@@ -262,21 +262,28 @@ BEGIN
   ELSIF old.student_id!=student OR old.delta!=delta OR old.category!=p_body->>'category' OR old.reason!=p_body->>'reason' OR old.note!=trim(coalesce(p_body->>'note','')) THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409);
   END IF;
  ELSIF action='redeem' THEN
+  IF p_body ? 'friendCount' THEN
+   IF jsonb_typeof(p_body->'friendCount') IS DISTINCT FROM 'number' OR coalesce(p_body->>'friendCount','') !~ '^[01]$' THEN RETURN jsonb_build_object('error','INVALID_FRIEND','__http',400); END IF;
+   chosen_friends:=(p_body->>'friendCount')::integer;
+  END IF;
   IF teacher THEN RETURN jsonb_build_object('error','FORBIDDEN','__http',403); END IF;
   IF key IS NULL OR key !~ '^[a-f0-9-]{36}$' OR NOT (allowed_slots ? coalesce(selected_slot,'')) THEN RETURN jsonb_build_object('error','INVALID_BOOKING','__http',400); END IF;
   SELECT * INTO booking FROM public.spark_redemptions WHERE id=key;
   IF booking.id IS NOT NULL THEN
-   IF booking.student_id!=actor_id OR booking.gift_id!=p_body->>'giftId' OR booking.slot!=selected_slot THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409); END IF;
+   IF booking.student_id!=actor_id OR booking.gift_id!=p_body->>'giftId' OR booking.slot!=selected_slot OR booking.friend_count!=chosen_friends THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409); END IF;
   ELSE
    SELECT * INTO gift FROM public.spark_gifts WHERE id=p_body->>'giftId';
    IF gift.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_BOOKING','__http',400); END IF;
-   IF (SELECT balance FROM public.spark_students WHERE id=actor_id)<gift.cost THEN RETURN jsonb_build_object('error','INSUFFICIENT_POINTS','__http',409); END IF;
-   IF gift.stock<1 THEN RETURN jsonb_build_object('error','OUT_OF_STOCK','__http',409); END IF;
+   IF NOT gift.active THEN RETURN jsonb_build_object('error','GIFT_UNAVAILABLE','__http',409); END IF;
+   IF chosen_friends=1 AND gift.friend_cost<=0 THEN RETURN jsonb_build_object('error','INVALID_FRIEND','__http',400); END IF;
+   total_cost:=gift.cost+chosen_friends*gift.friend_cost;
+   IF (SELECT balance FROM public.spark_students WHERE id=actor_id)<total_cost THEN RETURN jsonb_build_object('error','INSUFFICIENT_POINTS','__http',409); END IF;
+   IF gift.stock IS NOT NULL AND gift.stock<1 THEN RETURN jsonb_build_object('error','OUT_OF_STOCK','__http',409); END IF;
    IF (SELECT count(*) FROM public.spark_redemptions WHERE slot=selected_slot AND status!='cancelled')>=3 THEN RETURN jsonb_build_object('error','SLOT_FULL','__http',409); END IF;
-   INSERT INTO public.spark_redemptions(id,student_id,gift_id,cost,slot) VALUES(key,actor_id,gift.id,gift.cost,selected_slot);
-   INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,actor) VALUES('redeem-'||key,actor_id,-gift.cost,'redemption',gift.id,actor_id);
-   UPDATE public.spark_students SET balance=balance-gift.cost WHERE id=actor_id;
-   UPDATE public.spark_gifts SET stock=stock-1 WHERE id=gift.id;
+   INSERT INTO public.spark_redemptions(id,student_id,gift_id,cost,slot,friend_count) VALUES(key,actor_id,gift.id,total_cost,selected_slot,chosen_friends);
+   INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,note,actor) VALUES('redeem-'||key,actor_id,-total_cost,'redemption',gift.id,CASE WHEN chosen_friends=1 THEN '包括多 1 位朋友 / Includes one extra friend' ELSE '' END,actor_id);
+   UPDATE public.spark_students SET balance=balance-total_cost WHERE id=actor_id;
+   UPDATE public.spark_gifts SET stock=stock-1 WHERE id=gift.id AND stock IS NOT NULL;
   END IF;
  ELSIF action IN ('cancel','collect') THEN
   SELECT * INTO booking FROM public.spark_redemptions WHERE id=p_body->>'id';
@@ -287,7 +294,7 @@ BEGIN
    IF action='cancel' THEN
     INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,actor) VALUES('refund-'||booking.id,booking.student_id,booking.cost,'refund',booking.gift_id,actor_id);
     UPDATE public.spark_students SET balance=balance+booking.cost WHERE id=booking.student_id;
-    UPDATE public.spark_gifts SET stock=stock+1 WHERE id=booking.gift_id;
+    UPDATE public.spark_gifts SET stock=stock+1 WHERE id=booking.gift_id AND stock IS NOT NULL;
    END IF;
   ELSIF booking.status!=(CASE WHEN action='cancel' THEN 'cancelled' ELSE 'collected' END) THEN RETURN jsonb_build_object('error','INVALID_STATUS','__http',409);
   END IF;
@@ -303,10 +310,10 @@ BEGIN
  'students',coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM public.spark_students s WHERE teacher OR id=actor_id),'[]'::jsonb),
  'ledger',coalesce((SELECT jsonb_agg(to_jsonb(l) ORDER BY created_at DESC,id DESC) FROM public.spark_ledger l WHERE teacher OR student_id=actor_id),'[]'::jsonb),
  'redemptions',coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY created_at DESC,id DESC) FROM public.spark_redemptions r WHERE teacher OR student_id=actor_id),'[]'::jsonb),
- 'gifts',(SELECT jsonb_agg(profile||jsonb_build_object('cost',cost,'stock',stock) ORDER BY cost) FROM public.spark_gifts),
+ 'gifts',(SELECT jsonb_agg(profile||jsonb_build_object('cost',cost,'stock',stock,'active',active,'sortOrder',sort_order,'friendCost',friend_cost) ORDER BY active DESC,sort_order,cost,id) FROM public.spark_gifts),
  'slots',(SELECT jsonb_agg(jsonb_build_object('slot',v,'remaining',greatest(0,3-(SELECT count(*) FROM public.spark_redemptions WHERE slot=v AND status!='cancelled'))) ORDER BY v) FROM jsonb_array_elements_text(allowed_slots) v),
  'serverTime',now()) INTO result;
- IF action='export' THEN result:=result||jsonb_build_object('schemaVersion',4,'studyAttempts',(SELECT coalesce(jsonb_agg(to_jsonb(a)),'[]'::jsonb) FROM public.spark_study_attempts a),'exportedAt',now(),'avatarItems',(SELECT coalesce(jsonb_agg(to_jsonb(i)),'[]'::jsonb) FROM public.spark_avatar_items i)); END IF;
+ IF action='export' THEN result:=result||jsonb_build_object('schemaVersion',6,'studyAttempts',(SELECT coalesce(jsonb_agg(to_jsonb(a)),'[]'::jsonb) FROM public.spark_study_attempts a),'exportedAt',now(),'avatarItems',(SELECT coalesce(jsonb_agg(to_jsonb(i)),'[]'::jsonb) FROM public.spark_avatar_items i)); END IF;
  IF action='pin_reset' THEN result:=result||jsonb_build_object('issuedPin',p_body->>'newPin'); END IF;
  RETURN result||study_response;
 END;

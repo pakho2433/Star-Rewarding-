@@ -19,11 +19,11 @@ sql +=
     .join(",") +
   ";\n";
 sql +=
-  "INSERT INTO public.spark_gifts(id,profile,cost,stock) VALUES " +
+  "INSERT INTO public.spark_gifts(id,profile,cost,stock,active,sort_order,friend_cost) VALUES " +
   gifts
     .map(
-      (g) =>
-        `(${literal(g.id)},${literal(JSON.stringify(g))}::jsonb,${g.cost},${g.stock})`,
+      (g, i) =>
+        `(${literal(g.id)},${literal(JSON.stringify(g))}::jsonb,${g.cost},${g.stock === null ? "NULL" : g.stock},true,${i + 1},${g.friendCost ?? 0})`,
     )
     .join(",") +
   ";\n";
