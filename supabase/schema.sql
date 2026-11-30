@@ -23,7 +23,7 @@ CREATE TABLE public.spark_classes(id text PRIMARY KEY,sort_order integer NOT NUL
 ALTER TABLE public.spark_classes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.spark_classes FROM PUBLIC,anon,authenticated;
 GRANT ALL ON public.spark_classes TO service_role;
-INSERT INTO public.spark_classes(id,sort_order) VALUES ('1A',1),('1B',2),('2A',3),('3B',4),('5A',5),('5B',6),('5C',7);
+INSERT INTO public.spark_classes(id,sort_order) VALUES ('1A',1),('1B',2),('2A',3),('3B',4),('5A',5),('5B',6),('5C',7),('5Blue',8),('7A',9);
 ALTER TABLE public.spark_students ADD CONSTRAINT spark_students_class_fkey FOREIGN KEY (class) REFERENCES public.spark_classes(id);
 
 CREATE TABLE public.spark_credentials(identity text PRIMARY KEY REFERENCES public.spark_identities(id),pin_hash text NOT NULL,failed_attempts integer NOT NULL DEFAULT 0 CHECK(failed_attempts>=0),locked_until timestamptz);
