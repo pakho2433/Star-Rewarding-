@@ -74,6 +74,7 @@ type GiftType = (typeof giftCatalog)[number];
 type Data = {
   user: (typeof identities)[number] | null;
   students: Student[];
+  classes: string[];
   ledger: Entry[];
   gifts: GiftType[];
   redemptions: Booking[];
@@ -83,6 +84,7 @@ type Translate = (zh: string, en: string) => string;
 const empty: Data = {
   user: null,
   students: [],
+  classes: [],
   ledger: [],
   gifts: [],
   redemptions: [],
@@ -235,6 +237,7 @@ export default function Spark() {
       null,
     );
   const [query, setQuery] = useState(""),
+    [filterClass, setFilterClass] = useState("all"),
     [filterStudent, setFilterStudent] = useState("all"),
     [filterCategory, setFilterCategory] = useState("all"),
     [sign, setSign] = useState(1),
@@ -351,6 +354,10 @@ export default function Spark() {
   const teacher = data.user?.role === "teacher",
     me = data.students[0],
     pending = data.redemptions.filter((r) => r.status === "reserved").length;
+  const visibleStudents = data.students.filter((s) =>
+    (filterClass === "all" || s.class === filterClass) &&
+    (s.zh + s.en + s.class).toLowerCase().includes(query.toLowerCase()),
+  );
   const nav = [
     { id: "overview", zh: "總覽", en: "Overview", I: LayoutDashboard },
     {
@@ -505,7 +512,7 @@ export default function Spark() {
                     <small>
                       {e.note ||
                         (e.actor === "teacher-01"
-                          ? t("陳老師", "Ms Chan")
+                          ? name(identities[0])
                           : e.actor === "system"
                             ? t("系統", "System")
                             : t("學生操作", "Student action"))}
@@ -1106,6 +1113,24 @@ export default function Spark() {
                 )}
                 {view === "students" && (
                   <>
+                    <section className="panel class-panel" aria-label={t("班別", "Classes")}>
+                      <div className="section-heading">
+                        <div>
+                          <h2>{t("班別", "Classes")}</h2>
+                          <p>{data.classes?.length ?? 0} {t("個已建立班別", "classes created")}</p>
+                        </div>
+                        <GraduationCap size={24} />
+                      </div>
+                      <div className="class-filters">
+                        {["all", ...(data.classes ?? [])].map((c) => (
+                          <button key={c} className={"class-filter " + (filterClass === c ? "active" : "")}
+                            aria-pressed={filterClass === c} onClick={() => setFilterClass(c)}>
+                            <strong>{c === "all" ? t("全部班別", "All classes") : c}</strong>
+                            <span>{data.students.filter((s) => c === "all" || s.class === c).length} {t("位學生", "students")}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
                     <div className="toolbar">
                       <div className="search-field">
                         <Search size={18} />
@@ -1120,17 +1145,11 @@ export default function Spark() {
                         />
                       </div>
                       <span className="muted">
-                        {t("3 位測試學生", "3 test students")}
+                        {visibleStudents.length} {t("位測試學生", "test students")}
                       </span>
                     </div>
                     <div className="student-grid">
-                      {data.students
-                        .filter((s) =>
-                          (s.zh + s.en + s.class)
-                            .toLowerCase()
-                            .includes(query.toLowerCase()),
-                        )
-                        .map((s) => (
+                      {visibleStudents.map((s) => (
                           <article className="panel student-card" key={s.id}>
                             <div className="student-card-top">
                               <Avatar s={s} />
@@ -1164,6 +1183,13 @@ export default function Spark() {
                           </article>
                         ))}
                     </div>
+                    {visibleStudents.length === 0 && (
+                      <div className="panel empty spacious">
+                        <Users size={30} />
+                        <h2>{query ? t("找不到符合的學生", "No matching students") : t("此班別暫時沒有學生", "This class has no students yet")}</h2>
+                        <p>{t("班別已建立，可稍後加入學生。", "The class is ready for students to be added.")}</p>
+                      </div>
+                    )}
                   </>
                 )}
                 {view === "scan" && (

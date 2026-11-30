@@ -19,6 +19,13 @@ ALTER TABLE public.spark_sessions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.spark_identities,public.spark_students,public.spark_gifts,public.spark_reasons,public.spark_ledger,public.spark_redemptions,public.spark_sessions FROM anon,authenticated;
 GRANT ALL ON public.spark_identities,public.spark_students,public.spark_gifts,public.spark_reasons,public.spark_ledger,public.spark_redemptions,public.spark_sessions TO service_role;
 
+CREATE TABLE public.spark_classes(id text PRIMARY KEY,sort_order integer NOT NULL UNIQUE);
+ALTER TABLE public.spark_classes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.spark_classes FROM PUBLIC,anon,authenticated;
+GRANT ALL ON public.spark_classes TO service_role;
+INSERT INTO public.spark_classes(id,sort_order) VALUES ('1A',1),('1B',2),('2A',3),('3B',4),('5A',5),('5B',6),('5C',7);
+ALTER TABLE public.spark_students ADD CONSTRAINT spark_students_class_fkey FOREIGN KEY (class) REFERENCES public.spark_classes(id);
+
 CREATE FUNCTION public.spark_api(p_session text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE
  action text:=coalesce(p_body->>'action','read');
@@ -94,6 +101,7 @@ BEGIN
  ELSIF action NOT IN ('read','login') THEN RETURN jsonb_build_object('error','INVALID_ACTION','__http',400);
  END IF;
  SELECT jsonb_build_object('user',actor_profile,
+ 'classes',(SELECT jsonb_agg(id ORDER BY sort_order) FROM public.spark_classes),
  'students',coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM public.spark_students s WHERE teacher OR id=actor_id),'[]'::jsonb),
  'ledger',coalesce((SELECT jsonb_agg(to_jsonb(l) ORDER BY created_at DESC,id DESC) FROM public.spark_ledger l WHERE teacher OR student_id=actor_id),'[]'::jsonb),
  'redemptions',coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY created_at DESC,id DESC) FROM public.spark_redemptions r WHERE teacher OR student_id=actor_id),'[]'::jsonb),

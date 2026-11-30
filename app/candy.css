@@ -1693,6 +1693,14 @@ legend,
 .refund {
   color: #8a719e;
 }
+.class-panel { padding: 24px; margin-bottom: 20px; }
+.class-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.class-filter { display: flex; flex-direction: column; gap: 5px; min-width: 88px; padding: 12px 16px; border: 1px solid #e7d9f4; border-radius: 16px; background: #f7f0ff; color: #70508c; cursor: pointer; font: inherit; text-align: left; }
+.class-filter:nth-child(3n) { background: #edf9f3; border-color: #d7ecdf; }
+.class-filter:nth-child(3n + 1) { background: #fff6df; border-color: #f2e6c5; }
+.class-filter span { font-size: 12px; }
+.class-filter.active { outline: 2px solid #9c72cb; outline-offset: 2px; }
+.class-filter:focus-visible { outline: 3px solid #62438b; outline-offset: 3px; }
 @media print {
   body {
     background: #fff;

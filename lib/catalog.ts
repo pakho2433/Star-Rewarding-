@@ -1,5 +1,5 @@
 export const identities = [
-  { id: "teacher-01", zh: "陳老師", en: "Ms Chan", role: "teacher" },
+  { id: "teacher-01", zh: "劉悅琪老師", en: "劉悅琪老師", role: "teacher" },
   {
     id: "student-01",
     zh: "林子晴",
