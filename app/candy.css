@@ -2242,3 +2242,75 @@ legend,
     display: none;
   }
 }
+
+.christmas-collection {
+  padding: 24px;
+  border: 1px solid #f1cece;
+  border-radius: 26px;
+  background: linear-gradient(125deg, #fff1f0, #fffbef 55%, #edf9f1);
+  position: relative;
+}
+.christmas-eyebrow {
+  color: #ae4a63;
+  letter-spacing: 2px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.christmas-collection .section-heading h2 {
+  color: #9d4058;
+  margin-top: 8px;
+}
+.christmas-collection .outfit-card {
+  background: #fffaf8;
+  border-color: #efcbd1;
+}
+.christmas-collection .outfit-card:nth-child(2) {
+  background: #fff8ea;
+  border-color: #efdebc;
+}
+.christmas-collection .outfit-card:nth-child(3) {
+  background: #eff9f0;
+  border-color: #cce4d1;
+}
+.christmas-collection .outfit-card.selected {
+  border-color: #b34866;
+  box-shadow: 0 0 0 2px #b3486620;
+}
+.christmas-collection .christmas-badge {
+  color: #9c4057;
+  background: #ffe5e8;
+  border-radius: 20px;
+  padding: 5px 9px;
+  font-weight: 700;
+  margin: 0 0 8px;
+  font-size: 10px;
+}
+.christmas-season {
+  flex-shrink: 0;
+  background: #fffaf2;
+  border: 1px dashed #d9b988;
+  color: #946d40;
+  padding: 9px 12px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.christmas-footnote {
+  color: #8f7a83;
+  margin: 16px 0 0;
+  line-height: 1.7;
+}
+.outfit-card:disabled {
+  cursor: default;
+}
+.outfit-card:disabled:hover {
+  transform: none;
+}
+@media (max-width: 600px) {
+  .christmas-collection {
+    padding: 18px 14px;
+  }
+  .christmas-season {
+    display: none;
+  }
+}

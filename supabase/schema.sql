@@ -155,6 +155,18 @@ INSERT INTO public.spark_study_exercises(id,profile,questions,sort_order) VALUES
 ('p3-present-continuous','{"id":"p3-present-continuous","zh":"現在進行式","en":"Present continuous","kind":"present-continuous","level":"P3","descriptionZh":"用 am / is / are + ing 說說現在正在做的事。","descriptionEn":"Use am / is / are + ing for things happening now."}'::jsonb,'[{"parts":["I","_____","a","book","now."],"options":["read","reads","am reading","was reading"],"answer":2,"indicator":4,"explanationZh":"Now 是現在。I 要配 am，正在閱讀是 am reading。","explanationEn":"Now means it is happening at this moment. Use am reading with I."},{"parts":["Look!","The","boy","_____","in","the","park."],"options":["jumps","is jumping","jumped","are jumping"],"answer":1,"indicator":0,"explanationZh":"Look! 提醒我們看正在發生的事。The boy 是一個人，用 is jumping。","explanationEn":"Look! points to an action happening now. Use is jumping with the boy."},{"parts":["The","girls","_____","now."],"options":["sings","sang","is singing","are singing"],"answer":3,"indicator":3,"explanationZh":"Now 表示現在。The girls 是複數，用 are singing。","explanationEn":"Now tells us the action is happening now. Use are singing with the girls."},{"parts":["Mum","_____","dinner","at the moment."],"options":["is cooking","cooks","cooked","are cooking"],"answer":0,"indicator":3,"explanationZh":"At the moment 是此刻。Mum 是一個人，用 is cooking。","explanationEn":"At the moment means now. Use is cooking with Mum."},{"parts":["Listen!","The","dog","_____","at","the","door."],"options":["barks","barked","is barking","are barking"],"answer":2,"indicator":0,"explanationZh":"Listen! 提醒我們聽正在發生的聲音。The dog 用 is barking。","explanationEn":"Listen! points to a sound happening now. Use is barking with the dog."}]'::jsonb,8),
 ('p3-simple-past','{"id":"p3-simple-past","zh":"一般過去式","en":"Simple past","kind":"simple-past","level":"P3","descriptionZh":"學習常用過去式，圈出 yesterday、last night 等提示詞。","descriptionEn":"Try common past forms. Circle clues like yesterday and last night."}'::jsonb,'[{"parts":["I","_____","TV","yesterday."],"options":["watch","watched","watches","am watching"],"answer":1,"indicator":3,"explanationZh":"Yesterday 是昨天，事情已發生。Watch 的過去式是 watched。","explanationEn":"Yesterday is a past time. The past form of watch is watched."},{"parts":["Sam","_____","football","last Sunday."],"options":["plays","play","is playing","played"],"answer":3,"indicator":3,"explanationZh":"Last Sunday 是上星期日。Play 的過去式是 played。","explanationEn":"Last Sunday is a past time. Use played."},{"parts":["We","_____","to","the","park","yesterday."],"options":["went","go","goes","are going"],"answer":0,"indicator":5,"explanationZh":"Yesterday 表示過去。Go 的過去式是不規則的 went。","explanationEn":"Yesterday points to the past. The past form of go is went."},{"parts":["Mum","_____","a","cake","last night."],"options":["make","makes","made","is making"],"answer":2,"indicator":4,"explanationZh":"Last night 是昨晚。Make 的過去式是 made。","explanationEn":"Last night is a past time. The past form of make is made."},{"parts":["The","children","_____","their","room","two days ago."],"options":["clean","cleaned","cleans","are cleaning"],"answer":1,"indicator":5,"explanationZh":"Two days ago 是兩天前。Clean 的過去式是 cleaned。","explanationEn":"Two days ago is in the past. Use cleaned."}]'::jsonb,9);
 
+ALTER TABLE public.spark_outfits ADD COLUMN sale_month integer CHECK(sale_month BETWEEN 1 AND 12);
+INSERT INTO public.spark_outfits(id,zh,en,cost,sale_month) VALUES
+ ('christmas-dress','聖誕格紋裙','Christmas dress',50,12),
+ ('santa','聖誕老人裝','Santa costume',50,12),
+ ('reindeer','馴鹿裝','Reindeer costume',50,12);
+CREATE OR REPLACE FUNCTION public.spark_outfit_on_sale(p_month integer,p_at timestamptz)
+RETURNS boolean LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT p_month IS NULL OR extract(month FROM p_at AT TIME ZONE 'Asia/Hong_Kong')=p_month;
+$$;
+REVOKE ALL ON FUNCTION public.spark_outfit_on_sale(integer,timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.spark_outfit_on_sale(integer,timestamptz) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.spark_api(p_session text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE
  action text:=coalesce(p_body->>'action','read');
@@ -236,6 +248,7 @@ BEGIN
    SELECT * INTO item FROM public.spark_avatar_items WHERE purchase_id=key;
    IF item.student_id IS NOT NULL AND (item.student_id!=actor_id OR item.outfit_id!=outfit.id) THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409); END IF;
    IF NOT EXISTS(SELECT 1 FROM public.spark_avatar_items WHERE student_id=actor_id AND outfit_id=outfit.id) THEN
+    IF NOT public.spark_outfit_on_sale(outfit.sale_month,now()) THEN RETURN jsonb_build_object('error','OUTFIT_NOT_IN_SEASON','__http',409); END IF;
     IF (SELECT balance FROM public.spark_students WHERE id=actor_id)<outfit.cost THEN RETURN jsonb_build_object('error','INSUFFICIENT_POINTS','__http',409); END IF;
     INSERT INTO public.spark_avatar_items(student_id,outfit_id,purchase_id,cost_paid) VALUES(actor_id,outfit.id,key,outfit.cost);
     INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,actor) VALUES('avatar-'||key,actor_id,-outfit.cost,'avatar',outfit.id,actor_id);
@@ -304,7 +317,7 @@ BEGIN
  END IF;
  SELECT jsonb_build_object('user',actor_profile,
  'selfStudy',CASE WHEN teacher THEN null ELSE public.spark_study_summary(actor_id) END,
- 'outfits',(SELECT jsonb_agg(to_jsonb(o) ORDER BY cost,id) FROM public.spark_outfits o),
+ 'outfits',(SELECT jsonb_agg(to_jsonb(o)||jsonb_build_object('availableToBuy',public.spark_outfit_on_sale(o.sale_month,now())) ORDER BY cost,id) FROM public.spark_outfits o),
  'ownedOutfits',coalesce((SELECT jsonb_agg(id ORDER BY id) FROM public.spark_outfits WHERE cost=0 OR EXISTS(SELECT 1 FROM public.spark_avatar_items WHERE student_id=actor_id AND outfit_id=id)),'[]'::jsonb),
  'classes',(SELECT jsonb_agg(id ORDER BY sort_order) FROM public.spark_classes),
  'students',coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM public.spark_students s WHERE teacher OR id=actor_id),'[]'::jsonb),

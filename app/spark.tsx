@@ -124,6 +124,10 @@ const errors: Record<string, [string, string]> = {
     "請選擇有效的造型及服飾",
     "Please choose a valid avatar and outfit",
   ],
+  OUTFIT_NOT_IN_SEASON: [
+    "這款服飾只在 12 月開放購買，已擁有的服飾可全年換穿。",
+    "This outfit is only on sale in December. Owned outfits can be worn all year.",
+  ],
   OUTFIT_LOCKED: ["請先購買這套服飾", "Please purchase this outfit first"],
   INVALID_EXERCISE: [
     "找不到這份練習，請重新整理。",

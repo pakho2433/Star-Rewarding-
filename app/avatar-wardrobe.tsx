@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, LockKeyhole, Shirt, Star, ShoppingBag } from "lucide-react";
 import SchoolAvatar, { type AvatarProfile } from "./school-avatar";
-export type Outfit = { id: string; zh: string; en: string; cost: number };
+export type Outfit = {
+  id: string;
+  zh: string;
+  en: string;
+  cost: number;
+  sale_month?: number | null;
+  availableToBuy?: boolean;
+};
 type Props = {
   student: AvatarProfile & {
     id: string;
@@ -42,11 +49,52 @@ export default function AvatarWardrobe({
   const select = (o: Outfit) => {
     setSaved(false);
     if (isOwned(o)) setOutfit(o.id);
-    else {
+    else if (o.availableToBuy !== false) {
       purchaseId.current = crypto.randomUUID();
       setPurchase(o);
     }
   };
+  const purchaseAvailable =
+    !purchase ||
+    outfits.find((o) => o.id === purchase.id)?.availableToBuy !== false;
+  const paidCard = (o: Outfit) => (
+    <button
+      disabled={busy || (!isOwned(o) && o.availableToBuy === false)}
+      key={o.id}
+      className={"outfit-card " + (outfit === o.id ? "selected" : "")}
+      aria-pressed={outfit === o.id}
+      onClick={() => select(o)}
+    >
+      {o.sale_month === 12 && (
+        <span className="christmas-badge">
+          ✦ {t("12 月限定", "December exclusive")}
+        </span>
+      )}
+      <SchoolAvatar
+        profile={{ avatar_style: style, avatar_outfit: o.id }}
+        label={t(o.zh, o.en)}
+      />
+      <strong>{t(o.zh, o.en)}</strong>
+      <span>
+        {isOwned(o) ? (
+          <>
+            <Check size={14} />
+            {t("已擁有 · 全年換穿", "Owned · Wear all year")}
+          </>
+        ) : o.availableToBuy === false ? (
+          <>
+            <LockKeyhole size={13} />
+            {t("12 月開放購買", "Available in December")}
+          </>
+        ) : (
+          <>
+            <ShoppingBag size={13} />
+            {o.cost} {t("分 · 購買", "points · Buy")}
+          </>
+        )}
+      </span>
+    </button>
+  );
   return (
     <section className="avatar-wardrobe">
       <div className="avatar-showcase panel">
@@ -161,6 +209,36 @@ export default function AvatarWardrobe({
               ))}
           </div>
         </section>
+        <section
+          className="wardrobe-section christmas-collection"
+          aria-labelledby="christmas-title"
+        >
+          <div className="section-heading">
+            <div>
+              <span className="christmas-eyebrow">DECEMBER MAGIC</span>
+              <h2 id="christmas-title">
+                🎄 {t("12 月聖誕限定", "Christmas collection")}
+              </h2>
+              <p>
+                {t(
+                  "12 月限定購買，買下後全年都能換穿。",
+                  "Shop in December. Keep your festive favourites all year.",
+                )}
+              </p>
+            </div>
+            <span className="christmas-season">12 / DEC</span>
+          </div>
+          <div className="outfit-grid">
+            {outfits.filter((o) => o.sale_month === 12).map(paidCard)}
+          </div>
+          <p className="christmas-footnote">
+            ✧{" "}
+            {t(
+              "購買月份按香港時間計算 · 男女造型都可穿著",
+              "Sale dates follow Hong Kong time · Available for both avatar styles",
+            )}
+          </p>
+        </section>
         <section className="wardrobe-section">
           <div className="section-heading">
             <div>
@@ -177,38 +255,7 @@ export default function AvatarWardrobe({
             </div>
           </div>
           <div className="outfit-grid">
-            {outfits
-              .filter((o) => o.cost > 0)
-              .map((o) => (
-                <button
-                  disabled={busy}
-                  key={o.id}
-                  className={
-                    "outfit-card " + (outfit === o.id ? "selected" : "")
-                  }
-                  aria-pressed={outfit === o.id}
-                  onClick={() => select(o)}
-                >
-                  <SchoolAvatar
-                    profile={{ avatar_style: style, avatar_outfit: o.id }}
-                    label={t(o.zh, o.en)}
-                  />
-                  <strong>{t(o.zh, o.en)}</strong>
-                  <span>
-                    {isOwned(o) ? (
-                      <>
-                        <Check size={14} />
-                        {t("已擁有 · 免費換穿", "Owned · Change for free")}
-                      </>
-                    ) : (
-                      <>
-                        <LockKeyhole size={13} />
-                        {o.cost} {t("分 · 購買", "points · Buy")}
-                      </>
-                    )}
-                  </span>
-                </button>
-              ))}
+            {outfits.filter((o) => o.cost > 0 && !o.sale_month).map(paidCard)}
           </div>
         </section>
       </div>
@@ -239,6 +286,14 @@ export default function AvatarWardrobe({
             {t("購買後餘額", "Balance after purchase")}：
             {student.balance - purchase.cost}
           </p>
+          {!purchaseAvailable && (
+            <p className="form-error">
+              {t(
+                "這款服飾只在 12 月開放購買。",
+                "This outfit is only on sale in December.",
+              )}
+            </p>
+          )}
           {!validStyle && (
             <p className="form-error">
               {t(
@@ -265,7 +320,12 @@ export default function AvatarWardrobe({
             </button>
             <button
               className="button primary"
-              disabled={busy || !validStyle || student.balance < purchase.cost}
+              disabled={
+                busy ||
+                !validStyle ||
+                !purchaseAvailable ||
+                student.balance < purchase.cost
+              }
               onClick={async () => {
                 const result = await action({
                   action: "avatar_buy",

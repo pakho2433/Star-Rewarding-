@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { ChristmasBody, ChristmasHead } from "./christmas-avatar-parts";
 export type AvatarProfile = {
   avatar_style?: string;
   avatar_outfit?: string;
@@ -21,24 +22,33 @@ export default function SchoolAvatar({
     galaxy = outfit === "galaxy",
     rainbow = outfit === "rainbow",
     artist = outfit === "artist";
-  const shirt = sport
-    ? "#f4ad36"
-    : galaxy
-      ? "#8c6aca"
-      : rainbow
-        ? "#8ed9ca"
-        : artist
-          ? "#ffe095"
-          : "#adc9e6";
-  const trousers = sport
-    ? "#293c64"
-    : galaxy
-      ? "#514c8a"
-      : rainbow
-        ? "#bca1db"
-        : artist
-          ? "#6db6b0"
-          : "#6d727b";
+  const festive = ["christmas-dress", "santa", "reindeer"].includes(outfit);
+  const shirt = festive
+    ? outfit === "reindeer"
+      ? "#ae784b"
+      : "#d94159"
+    : sport
+      ? "#f4ad36"
+      : galaxy
+        ? "#8c6aca"
+        : rainbow
+          ? "#8ed9ca"
+          : artist
+            ? "#ffe095"
+            : "#adc9e6";
+  const trousers = festive
+    ? outfit === "reindeer"
+      ? "#ae784b"
+      : "#d94159"
+    : sport
+      ? "#293c64"
+      : galaxy
+        ? "#514c8a"
+        : rainbow
+          ? "#bca1db"
+          : artist
+            ? "#6db6b0"
+            : "#6d727b";
   return (
     <svg
       className={"school-avatar " + className}
@@ -50,6 +60,33 @@ export default function SchoolAvatar({
       data-avatar-version={profile.avatar_version ?? 1}
     >
       <defs>
+        <pattern
+          id={id + "plaid"}
+          width="24"
+          height="24"
+          patternUnits="userSpaceOnUse"
+        >
+          <rect width="24" height="24" fill="#ce3c54" />
+          <path
+            d="M6 0v24M0 6h24"
+            stroke="#184b47"
+            strokeWidth="7"
+            opacity=".8"
+          />
+          <path
+            d="M18 0v24M0 18h24"
+            stroke="#354665"
+            strokeWidth="4"
+            opacity=".8"
+          />
+          <path d="M12 0v24M0 12h24" stroke="#f6d881" strokeWidth="1" />
+          <path
+            d="M2 0v24M0 2h24"
+            stroke="#fff2d5"
+            strokeWidth=".6"
+            opacity=".7"
+          />
+        </pattern>
         <pattern
           id={id + "stripe"}
           width="7"
@@ -64,6 +101,14 @@ export default function SchoolAvatar({
         </linearGradient>
       </defs>
       <ellipse cx="120" cy="286" rx="65" ry="9" fill="#7e5b9b" opacity=".12" />
+      {festive && outfit !== "christmas-dress" && (
+        <path
+          d="M82 130Q120 111 158 130L177 220Q120 244 63 220Z"
+          fill={shirt}
+          stroke={outfit === "santa" ? "#fff8ef" : "#fff0d4"}
+          strokeWidth="6"
+        />
+      )}
       {galaxy && (
         <path
           d="M79 133Q120 113 160 133L181 251Q120 269 59 251Z"
@@ -78,8 +123,18 @@ export default function SchoolAvatar({
           fill="#423238"
         />
       )}
-      <path d="M88 210L113 209L114 270H90Z" fill={trousers} />
-      <path d="M127 209L152 210L150 270H127Z" fill={trousers} />
+      <path
+        d="M88 210L113 209L114 270H90Z"
+        fill={
+          festive && (girl || outfit === "christmas-dress") ? "none" : trousers
+        }
+      />
+      <path
+        d="M127 209L152 210L150 270H127Z"
+        fill={
+          festive && (girl || outfit === "christmas-dress") ? "none" : trousers
+        }
+      />
       {girl && outfit === "uniform" && (
         <>
           <path d="M91 240v30M141 240v30" stroke="#ffdfc6" strokeWidth="19" />
@@ -200,6 +255,11 @@ export default function SchoolAvatar({
           strokeWidth="2"
         />
       )}
+      <ChristmasBody
+        outfit={outfit}
+        girl={girl}
+        plaid={"url(#" + id + "plaid)"}
+      />
       <path d="M109 113v17q11 12 22 0v-17" fill="#f5bc99" />
       <ellipse cx="76" cy="82" rx="9" ry="12" fill="#f7c09e" />
       <ellipse cx="164" cy="82" rx="9" ry="12" fill="#f7c09e" />
@@ -225,7 +285,7 @@ export default function SchoolAvatar({
           <path d="M162 66v45q8-12 6-27" fill="#423238" />
           <path
             d="m160 53 11-5 1 12-11-3-7 6-3-11Z"
-            fill={sport ? "#f4ad36" : "#ae75bf"}
+            fill={festive ? "#216b54" : sport ? "#f4ad36" : "#ae75bf"}
           />
         </>
       )}
@@ -263,6 +323,7 @@ export default function SchoolAvatar({
           />
         </>
       )}
+      <ChristmasHead outfit={outfit} />
     </svg>
   );
 }

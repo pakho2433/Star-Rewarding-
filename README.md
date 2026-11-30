@@ -35,6 +35,8 @@
 
 服飾商店提供星際探險裝、彩虹休閒裝及小小藝術家，每套 50 分。確認購買後會原子扣分、永久解鎖並穿上；重試及重複購買不會再次扣分。已購服飾可免費換穿，未購買及餘額不足會由後台拒絕，支出列入「服飾購買」積分紀錄。
 
+「12 月聖誕限定」另提供聖誕格紋裙、聖誕老人裝、馴鹿裝，每套 50 分。服飾為參考造型繪製的 Avatar 插圖，男女造型皆可穿著；不使用參考照片中的人物。按香港時間，每年 12 月 1 日至 31 日接受新購買，已購入則全年可免費換穿。後台 `sale_month` 與 `spark_outfit_on_sale` 共同決定購買資格；修改手機日期或請求內的價格／月份不會繞過檢查。介面顯示後台提供的 `availableToBuy`，非售賣月份仍顯示已擁有的服飾。
+
 學生帳戶、自己的 QR 頁、老師學生名單及掃碼頁均顯示雲端保存的 Avatar。每次開啟掃碼連結均重新讀取，已開啟的掃碼頁在可見時每 10 秒更新，切回頁面亦刷新；更新不會清空正在輸入的 PIN。登入帳戶每 15 秒刷新，老師掃碼視窗使用該學生的最新資料。現有 QR 不需重印。
 
 Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items。兩個表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 6 包含外觀、擁有權、購買流水、自學練習、已下架禮物及午餐朋友加購紀錄。
@@ -101,9 +103,12 @@ TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:login
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study:p3
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:gifts
+TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:christmas
 ```
 
 另有 21 項 PIN 測試涵蓋兩種登入、全部學生身份隔離、錯誤班別／QR、登入鎖定、重設及 session 撤銷。測試須提供本機私密 credential JSON（id、role、class、pin），請勿加入 Git。28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額與庫存模式、流水對帳、登出撤銷。25 項禮物測試核對 11 款名稱、價格、不限量、下架保護、兌換與全數退款，以及午餐 400 + 朋友 150 分的後台核算和重試保護。`tests/gift-transactions.sql` 以完整回滾測試下架禮物退款、有限庫存售罄及只有 450 分時可換 400 分午餐、但不可換 550 分朋友方案。測試只用原有 7A 虛構學生，勿改為真實學生資料庫。
+
+聖誕服飾 API 測試在 12 月執行 12 項檢查，包括 3 款價格、永久擁有、並行重複購買與老師 QR 最新造型；只用 7A 的 student-02，會留下有效購買流水。`tests/christmas-transactions.sql` 另以完整回滾執行 17 項月份邊界、非售賣月份拒絕扣分、偽造日期、跨月份換穿及重試檢查，全部測試資料均回滾。
 
 自學的 25 項 API 測試涵蓋九組題庫、動詞與時間提示詞雙重批改、0 / 1 / 2 分門檻、香港日期、進步補差額、交卷重試、並行每日上限、達上限繼續練習、身份隔離及流水對帳。另有 12 項 P3 測試核對三組批改、級別紀錄、進步補差額及跨 P3／P5 共用每日額度。只使用原有 7A 虛構學生。`scripts/english-tense-bank.mjs` 及 `scripts/p3-tense-bank.mjs` 是資料庫種子及測試參照，不可在瀏覽器程式中匯入。
 
