@@ -129,6 +129,10 @@ const errors: Record<string, [string, string]> = {
     "This outfit is only on sale in December. Owned outfits can be worn all year.",
   ],
   OUTFIT_LOCKED: ["請先購買這套服飾", "Please purchase this outfit first"],
+  STUDY_LEVEL_FORBIDDEN: [
+    "這個練習未向你的年級開放，請選擇所屬年級的練習。",
+    "This exercise is not available for your year group. Choose a practice for your own level.",
+  ],
   INVALID_EXERCISE: [
     "找不到這份練習，請重新整理。",
     "Exercise not found. Please refresh.",

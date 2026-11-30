@@ -62,17 +62,31 @@ ALTER TABLE public.spark_study_attempts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.spark_study_exercises,public.spark_study_attempts FROM PUBLIC,anon,authenticated;
 GRANT ALL ON public.spark_study_exercises,public.spark_study_attempts TO service_role;
 
-CREATE FUNCTION public.spark_study_summary(p_student text) RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+-- Grade access is derived from the authenticated student's stored class.
+-- Only the original fictional 7A test class can exercise both year groups.
+CREATE OR REPLACE FUNCTION public.spark_study_levels(p_student text) RETURNS text[]
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT coalesce((SELECT CASE
+  WHEN class='7A' THEN ARRAY['P3','P5']
+  WHEN substring(class FROM '^[0-9]+')='3' THEN ARRAY['P3']
+  WHEN substring(class FROM '^[0-9]+')='5' THEN ARRAY['P5']
+  ELSE ARRAY[]::text[] END FROM public.spark_students WHERE id=p_student),ARRAY[]::text[]);
+$$;
+REVOKE ALL ON FUNCTION public.spark_study_levels(text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.spark_study_levels(text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.spark_study_summary(p_student text) RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT jsonb_build_object(
   'day',(now() AT TIME ZONE 'Asia/Hong_Kong')::date,
   'nextResetAt',(((now() AT TIME ZONE 'Asia/Hong_Kong')::date+1)::timestamp AT TIME ZONE 'Asia/Hong_Kong'),
+  'allowedLevels',to_jsonb(public.spark_study_levels(p_student)),
   'dailyLimit',10,
   'dailyPoints',coalesce((SELECT sum(awarded_points) FROM public.spark_study_attempts WHERE student_id=p_student AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date),0),
   'exercises',coalesce((SELECT jsonb_agg(e.profile||jsonb_build_object(
     'id',e.id,'questionCount',jsonb_array_length(e.questions),
     'todayPoints',coalesce((SELECT sum(awarded_points) FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=e.id AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date),0),
     'todayBest', (SELECT max(correct)*100/5 FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=e.id AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date)
-  ) ORDER BY e.sort_order) FROM public.spark_study_exercises e WHERE e.active),'[]'::jsonb),
+  ) ORDER BY e.sort_order) FROM public.spark_study_exercises e WHERE e.active AND (e.profile->>'level')=ANY(public.spark_study_levels(p_student))),'[]'::jsonb),
   'recent',coalesce((SELECT jsonb_agg(r ORDER BY "submittedAt" DESC,id DESC) FROM (
     SELECT id,exercise_id AS "exerciseId",exercise_profile->>'zh' AS zh,exercise_profile->>'en' AS en,exercise_profile->>'level' AS level,correct,5 AS total,
       awarded_points AS "awardedPoints",target_points AS "targetPoints",submitted_at AS "submittedAt",learning_day AS "learningDay"
@@ -81,7 +95,7 @@ CREATE FUNCTION public.spark_study_summary(p_student text) RETURNS jsonb LANGUAG
  );
 $$;
 
-CREATE FUNCTION public.spark_study_api(p_student text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+CREATE OR REPLACE FUNCTION public.spark_study_api(p_student text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE
  action text:=p_body->>'action'; ex public.spark_study_exercises%ROWTYPE; a public.spark_study_attempts%ROWTYPE;
  q jsonb; options jsonb; snapshot jsonb:='[]'::jsonb; chosen jsonb; n integer; answer_index integer;
@@ -92,6 +106,7 @@ BEGIN
  IF action='study_start' THEN
   SELECT * INTO ex FROM public.spark_study_exercises WHERE id=p_body->>'exerciseId' AND active;
   IF ex.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_EXERCISE','__http',404); END IF;
+  IF NOT coalesce((ex.profile->>'level')=ANY(public.spark_study_levels(p_student)),false) THEN RETURN jsonb_build_object('error','STUDY_LEVEL_FORBIDDEN','__http',403); END IF;
   SELECT * INTO a FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=ex.id AND submitted_at IS NULL;
   IF a.id IS NULL THEN
    FOR q IN SELECT value FROM jsonb_array_elements(ex.questions) LOOP
@@ -107,6 +122,7 @@ BEGIN
  ELSIF action='study_submit' THEN
   SELECT * INTO a FROM public.spark_study_attempts WHERE id=p_body->>'attemptId' AND student_id=p_student FOR UPDATE;
   IF a.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_ATTEMPT','__http',404); END IF;
+  IF NOT coalesce((a.exercise_profile->>'level')=ANY(public.spark_study_levels(p_student)),false) THEN RETURN jsonb_build_object('error','STUDY_LEVEL_FORBIDDEN','__http',403); END IF;
   IF a.submitted_at IS NOT NULL THEN
    IF a.answers IS DISTINCT FROM p_body->'answers' THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409); END IF;
   ELSE

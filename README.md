@@ -112,6 +112,10 @@ TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:christmas
 
 自學的 25 項 API 測試涵蓋九組題庫、動詞與時間提示詞雙重批改、0 / 1 / 2 分門檻、香港日期、進步補差額、交卷重試、並行每日上限、達上限繼續練習、身份隔離及流水對帳。另有 12 項 P3 測試核對三組批改、級別紀錄、進步補差額及跨 P3／P5 共用每日額度。只使用原有 7A 虛構學生。`scripts/english-tense-bank.mjs` 及 `scripts/p3-tense-bank.mjs` 是資料庫種子及測試參照，不可在瀏覽器程式中匯入。
 
+練習按後台儲存的班級開放：3B 只可見及提交 P3 三組；5A／5B／5C／5Blue 只可見及提交 P5 六組。其他年級暫未開放；原有 7A 虛構測試班保留兩級。`spark_study_levels` 為清單、開題及交卷提供同一個權限判定，請求內偽造 classId／level／studentId 不會改變資格。轉班後舊的跨級待交練習及已交卷重試亦會被拒絕，已存的歷史及分數維持不變。
+
+`npm run test:study:grades` 需設定同一私密 credentials 檔，10 項 API 檢查使用 3B／5Blue 的唯讀清單及被拒絕的跨級請求，不新增真實學生練習。`tests/study-grade-access.sql` 只暫時調整虛構學生 student-02，32 項檢查涵蓋全部班級、轉班待交、跨級重試、後台權限及無副作用；全部異動回滾。
+
 更新靜態網站後把新 `dist/` 內容同步到 `docs/`，保留 `docs/.nojekyll`，再推上 main。前端沒有伺服器執行需求。
 
 ```sh

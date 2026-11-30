@@ -905,3 +905,22 @@
     display: none;
   }
 }
+
+.study-level-current {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 22px;
+  border: 1px solid #ddc9f4;
+  border-radius: 20px;
+  background: #f0e4ff;
+  color: #8452b7;
+}
+.study-level-current > span {
+  font-size: 26px;
+  font-weight: 800;
+}
+.study-level-current > strong {
+  font-size: 15px;
+  font-weight: 500;
+}

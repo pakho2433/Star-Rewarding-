@@ -55,6 +55,7 @@ type Result = Attempt & {
   submittedAt: string;
 };
 export type StudySummary = {
+  allowedLevels?: string[];
   day: string;
   nextResetAt: string;
   dailyLimit: number;
@@ -193,7 +194,8 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
       <div className="study-welcome">
         <div>
           <span className="study-eyebrow">
-            <Flower2 size={17} /> ENGLISH GARDEN · {activeLevel}
+            <Flower2 size={17} /> ENGLISH GARDEN ·{" "}
+            {activeLevel ?? t("準備中", "Coming soon")}
           </span>
           <h2>
             {t(
@@ -242,51 +244,74 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
       {!attempt && !result && (
         <>
           <div className="study-level-picker">
-            <div
-              className="study-level-buttons"
-              role="group"
-              aria-label={t("選擇練習級別", "Choose practice level")}
-            >
-              {levels.map((l) => (
-                <button
-                  key={l}
-                  className={selectedLevel === l ? "active" : ""}
-                  aria-pressed={selectedLevel === l}
-                  disabled={locked}
-                  onClick={() => setLevel(l)}
-                >
-                  <span>{l}</span>
-                  <small>
-                    {l === "P3"
-                      ? t("基礎小徑", "Foundations")
-                      : t("進階小徑", "Next steps")}
-                  </small>
-                </button>
-              ))}
-            </div>
+            {levels.length > 1 ? (
+              <div
+                className="study-level-buttons"
+                role="group"
+                aria-label={t("選擇練習級別", "Choose practice level")}
+              >
+                {levels.map((l) => (
+                  <button
+                    key={l}
+                    className={selectedLevel === l ? "active" : ""}
+                    aria-pressed={selectedLevel === l}
+                    disabled={locked}
+                    onClick={() => setLevel(l)}
+                  >
+                    <span>{l}</span>
+                    <small>
+                      {l === "P3"
+                        ? t("基礎小徑", "Foundations")
+                        : t("進階小徑", "Next steps")}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            ) : levels.length === 1 ? (
+              <div className="study-level-current">
+                <span>{selectedLevel}</span>
+                <strong>
+                  {selectedLevel === "P3"
+                    ? t("基礎小徑", "Foundations")
+                    : t("進階小徑", "Next steps")}
+                </strong>
+              </div>
+            ) : null}
             <p>
-              {t(
-                "P3 及 P5 共用每日 10 分上限。",
-                "P3 and P5 share one daily limit of 10 points.",
-              )}
+              {levels.length > 1
+                ? t(
+                    "7A 測試班可試做兩級練習，共用每日 10 分上限。",
+                    "The 7A test class can try both levels, sharing a daily limit of 10 points.",
+                  )
+                : levels.length === 1
+                  ? t(
+                      `已按你的班級開放 ${selectedLevel} 練習，每天最多加 10 分。`,
+                      `${selectedLevel} practice is open for your year group. Earn up to 10 points daily.`,
+                    )
+                  : t(
+                      "你所屬的年級暫未開放練習，請稍後再來。",
+                      "Practice is not available for your year group yet. Please check back later.",
+                    )}
             </p>
           </div>
-          <div className="study-intro">
-            <div>
-              <h3 ref={heading} tabIndex={-1}>
-                {t("時態練習小徑", "Choose your tense trail")}
-              </h3>
-              <p>
-                {t(
-                  `${selectedLevel} · ${visibleExercises.length} 組練習 · 每組 5 題 · 選動詞 + 圈時間提示詞`,
-                  `${selectedLevel} · ${visibleExercises.length} exercises · 5 questions each · Choose a verb + circle the time clue`,
-                )}
-              </p>
+          {levels.length > 0 && (
+            <div className="study-intro">
+              <div>
+                <h3 ref={heading} tabIndex={-1}>
+                  {t("時態練習小徑", "Choose your tense trail")}
+                </h3>
+                <p>
+                  {t(
+                    `${selectedLevel} · ${visibleExercises.length} 組練習 · 每組 5 題 · 選動詞 + 圈時間提示詞`,
+                    `${selectedLevel} · ${visibleExercises.length} exercises · 5 questions each · Choose a verb + circle the time clue`,
+                  )}
+                </p>
+              </div>
+              <span className="study-badge">
+                <Sparkles size={15} /> {t("每日最多 +10", "Up to +10 daily")}
+              </span>
             </div>
-            <span className="study-badge">
-              <Sparkles size={15} /> {t("每日最多 +10", "Up to +10 daily")}
-            </span>
-          </div>
+          )}
           <div className="study-grid">
             {visibleExercises.map((e, i) => (
               <article key={e.id} className={"study-card trail-" + i}>

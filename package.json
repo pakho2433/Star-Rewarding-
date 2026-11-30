@@ -13,7 +13,8 @@
     "test:study": "node tests/self-study.mjs",
     "test:study:p3": "node tests/p3-study.mjs",
     "test:gifts": "node tests/gifts.mjs",
-    "test:christmas": "node tests/christmas-outfits.mjs"
+    "test:christmas": "node tests/christmas-outfits.mjs",
+    "test:study:grades": "node tests/study-grade-access.mjs"
   },
   "dependencies": {
     "@zxing/browser": "0.2.1",
