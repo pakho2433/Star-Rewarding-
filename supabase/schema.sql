@@ -183,12 +183,27 @@ $$;
 REVOKE ALL ON FUNCTION public.spark_outfit_on_sale(integer,timestamptz) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.spark_outfit_on_sale(integer,timestamptz) TO service_role;
 
+CREATE TABLE public.spark_hairstyles(id text PRIMARY KEY,zh text NOT NULL,en text NOT NULL,style text NOT NULL CHECK(style IN ('any','girl','boy')),cost integer NOT NULL CHECK(cost IN (0,10)),sort_order integer NOT NULL UNIQUE);
+INSERT INTO public.spark_hairstyles VALUES
+ ('original','原有髮型','Original hairstyle','any',0,0),
+ ('braid','辮子','Braids','girl',0,1),('ponytail','馬尾','Ponytail','girl',0,2),('pigtails','雙馬尾','Pigtails','girl',0,3),
+ ('wavy','波浪長髮','Wavy hair','girl',10,4),('bob','波波頭','Bob hair','girl',10,5),('two-buns','雙丸子頭','Two buns','girl',10,6),('bangs-bun','齊蔭丸子頭','Bangs with bun','girl',10,7),
+ ('shaved','剃短髮','Shaved hair','boy',0,8),('buzz','平頭','Buzz cut','boy',0,9),('short-spike','短刺髮','Short spike','boy',0,10),
+ ('two-side-fade','兩側漸層','Two side fade','boy',10,11),('spiky','刺蝟頭','Spiky hair','boy',10,12),('afro','蓬鬆 Afro','Afro','boy',10,13),('top-knot','頂髻','Top knot','boy',10,14),('curls','鬈髮','Curls','boy',10,15),('dreadlocks','髒辮','Dreadlocks','boy',10,16);
+ALTER TABLE public.spark_students ADD COLUMN avatar_hair text NOT NULL DEFAULT 'original' REFERENCES public.spark_hairstyles(id),ADD COLUMN avatar_hair_color text NOT NULL DEFAULT '#423238' CHECK(avatar_hair_color ~ '^#[0-9a-f]{6}$');
+CREATE TABLE public.spark_hair_items(student_id text NOT NULL REFERENCES public.spark_students(id),hair_id text NOT NULL REFERENCES public.spark_hairstyles(id),purchase_id text NOT NULL UNIQUE,cost_paid integer NOT NULL CHECK(cost_paid>0),purchased_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(student_id,hair_id));
+ALTER TABLE public.spark_hairstyles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.spark_hair_items ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.spark_hairstyles,public.spark_hair_items FROM PUBLIC,anon,authenticated;
+GRANT ALL ON public.spark_hairstyles,public.spark_hair_items TO service_role;
+
 CREATE OR REPLACE FUNCTION public.spark_api(p_session text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE
  action text:=coalesce(p_body->>'action','read');
  actor_id text; actor_profile jsonb; teacher boolean; result jsonb; study_response jsonb:='{}'::jsonb;
  key text:=p_body->>'requestId'; student text:=p_body->>'studentId'; delta integer; chosen_friends integer:=0; total_cost integer;
  gift public.spark_gifts%ROWTYPE; booking public.spark_redemptions%ROWTYPE;
+ hair public.spark_hairstyles%ROWTYPE; hair_item public.spark_hair_items%ROWTYPE; current_avatar public.spark_students%ROWTYPE; chosen_hair_id text; hair_color text;
  outfit public.spark_outfits%ROWTYPE; item public.spark_avatar_items%ROWTYPE; chosen_style text:=p_body->>'style';
  credential public.spark_credentials%ROWTYPE; login_student text;
  old public.spark_ledger%ROWTYPE; selected_slot text:=p_body->>'slot'; allowed_slots jsonb;
@@ -208,7 +223,7 @@ BEGIN
    UPDATE public.spark_students SET balance=balance+delta WHERE id=student;
   ELSIF old.actor!='qr_scan' OR old.student_id!=student OR old.delta!=delta OR old.category!=p_body->>'category' OR old.reason!=p_body->>'reason' OR old.note!=trim(coalesce(p_body->>'note','')) THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409);
   END IF;
-  RETURN jsonb_build_object('ok',true,'delta',delta,'student',(SELECT jsonb_build_object('id',id,'zh',zh,'en',en,'class',class,'no',no,'avatar_style',avatar_style,'avatar_outfit',avatar_outfit,'avatar_version',avatar_version,'avatar_updated_at',avatar_updated_at) FROM public.spark_students WHERE id=student));
+  RETURN jsonb_build_object('ok',true,'delta',delta,'student',(SELECT jsonb_build_object('id',id,'zh',zh,'en',en,'class',class,'no',no,'avatar_style',avatar_style,'avatar_outfit',avatar_outfit,'avatar_hair',avatar_hair,'avatar_hair_color',avatar_hair_color,'avatar_version',avatar_version,'avatar_updated_at',avatar_updated_at) FROM public.spark_students WHERE id=student));
  END IF;
  IF action='login_options' THEN
   IF coalesce(p_body->>'qrToken','')!='' THEN
@@ -216,7 +231,7 @@ BEGIN
    IF login_student IS NULL THEN RETURN jsonb_build_object('error','INVALID_QR','__http',404); END IF;
   END IF;
   RETURN jsonb_build_object('classes',(SELECT jsonb_agg(id ORDER BY sort_order) FROM public.spark_classes),
-   'students',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'zh',zh,'en',en,'class',class,'no',no)||CASE WHEN login_student IS NOT NULL THEN jsonb_build_object('avatar_style',avatar_style,'avatar_outfit',avatar_outfit,'avatar_version',avatar_version,'avatar_updated_at',avatar_updated_at) ELSE '{}'::jsonb END ORDER BY no,id) FROM public.spark_students WHERE (login_student IS NOT NULL AND id=login_student) OR (login_student IS NULL AND class=p_body->>'classId')),'[]'::jsonb));
+   'students',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'zh',zh,'en',en,'class',class,'no',no)||CASE WHEN login_student IS NOT NULL THEN jsonb_build_object('avatar_style',avatar_style,'avatar_outfit',avatar_outfit,'avatar_hair',avatar_hair,'avatar_hair_color',avatar_hair_color,'avatar_version',avatar_version,'avatar_updated_at',avatar_updated_at) ELSE '{}'::jsonb END ORDER BY no,id) FROM public.spark_students WHERE (login_student IS NOT NULL AND id=login_student) OR (login_student IS NULL AND class=p_body->>'classId')),'[]'::jsonb));
  END IF;
  IF action='login' THEN
   SELECT profile INTO actor_profile FROM public.spark_identities WHERE id=p_body->>'identity';
@@ -253,11 +268,20 @@ BEGIN
   IF teacher THEN RETURN jsonb_build_object('error','FORBIDDEN','__http',403); END IF;
   study_response:=public.spark_study_api(actor_id,p_body);
   IF study_response ? 'error' THEN RETURN study_response; END IF;
- ELSIF action IN ('avatar_save','avatar_buy') THEN
+ ELSIF action IN ('avatar_save','avatar_buy','hair_buy') THEN
   IF teacher THEN RETURN jsonb_build_object('error','FORBIDDEN','__http',403); END IF;
   IF chosen_style IS NULL OR chosen_style NOT IN ('boy','girl') THEN RETURN jsonb_build_object('error','INVALID_AVATAR','__http',400); END IF;
-  SELECT * INTO outfit FROM public.spark_outfits WHERE id=p_body->>'outfitId';
+  SELECT * INTO current_avatar FROM public.spark_students WHERE id=actor_id;
+  SELECT * INTO outfit FROM public.spark_outfits WHERE id=CASE WHEN action='hair_buy' AND NOT(p_body ? 'outfitId') THEN current_avatar.avatar_outfit ELSE p_body->>'outfitId' END;
   IF outfit.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_AVATAR','__http',400); END IF;
+  chosen_hair_id:=CASE WHEN p_body ? 'hairId' THEN p_body->>'hairId' ELSE current_avatar.avatar_hair END;
+  SELECT * INTO hair FROM public.spark_hairstyles WHERE id=chosen_hair_id;
+  -- Old clients may change avatar style without sending hair fields.
+  IF NOT(p_body ? 'hairId') AND hair.style NOT IN ('any',chosen_style) THEN SELECT * INTO hair FROM public.spark_hairstyles WHERE id='original'; END IF;
+  IF hair.id IS NULL OR hair.style NOT IN ('any',chosen_style) THEN RETURN jsonb_build_object('error','INVALID_HAIR','__http',400); END IF;
+  hair_color:=lower(CASE WHEN p_body ? 'hairColor' THEN p_body->>'hairColor' ELSE current_avatar.avatar_hair_color END);
+  IF hair_color IS NULL OR hair_color !~ '^#[0-9a-f]{6}$' THEN RETURN jsonb_build_object('error','INVALID_HAIR_COLOR','__http',400); END IF;
+  IF action!='hair_buy' AND hair.cost>0 AND NOT EXISTS(SELECT 1 FROM public.spark_hair_items WHERE student_id=actor_id AND hair_id=hair.id) THEN RETURN jsonb_build_object('error','HAIR_LOCKED','__http',403); END IF;
   IF action='avatar_buy' THEN
    IF outfit.cost=0 THEN RETURN jsonb_build_object('error','FREE_OUTFIT','__http',400); END IF;
    IF key IS NULL OR key !~ '^[a-f0-9-]{36}$' THEN RETURN jsonb_build_object('error','INVALID_REQUEST','__http',400); END IF;
@@ -272,7 +296,19 @@ BEGIN
    END IF;
   ELSIF outfit.cost>0 AND NOT EXISTS(SELECT 1 FROM public.spark_avatar_items WHERE student_id=actor_id AND outfit_id=outfit.id) THEN RETURN jsonb_build_object('error','OUTFIT_LOCKED','__http',403);
   END IF;
-  UPDATE public.spark_students SET avatar_style=chosen_style,avatar_outfit=outfit.id,avatar_version=avatar_version+1,avatar_updated_at=now() WHERE id=actor_id AND (avatar_style!=chosen_style OR avatar_outfit!=outfit.id);
+  IF action='hair_buy' THEN
+   IF hair.cost=0 THEN RETURN jsonb_build_object('error','FREE_HAIR','__http',400); END IF;
+   IF key IS NULL OR key !~ '^[a-f0-9-]{36}$' THEN RETURN jsonb_build_object('error','INVALID_REQUEST','__http',400); END IF;
+   SELECT * INTO hair_item FROM public.spark_hair_items WHERE purchase_id=key;
+   IF hair_item.student_id IS NOT NULL AND (hair_item.student_id!=actor_id OR hair_item.hair_id!=hair.id) THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409); END IF;
+   IF NOT EXISTS(SELECT 1 FROM public.spark_hair_items WHERE student_id=actor_id AND hair_id=hair.id) THEN
+    IF current_avatar.balance<hair.cost THEN RETURN jsonb_build_object('error','INSUFFICIENT_POINTS','__http',409); END IF;
+    INSERT INTO public.spark_hair_items(student_id,hair_id,purchase_id,cost_paid) VALUES(actor_id,hair.id,key,hair.cost);
+    INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,actor) VALUES('hair-'||key,actor_id,-hair.cost,'avatar',hair.id,actor_id);
+    UPDATE public.spark_students SET balance=balance-hair.cost WHERE id=actor_id;
+   END IF;
+  END IF;
+  UPDATE public.spark_students SET avatar_style=chosen_style,avatar_outfit=outfit.id,avatar_hair=hair.id,avatar_hair_color=hair_color,avatar_version=avatar_version+1,avatar_updated_at=now() WHERE id=actor_id AND (avatar_style!=chosen_style OR avatar_outfit!=outfit.id OR avatar_hair!=hair.id OR avatar_hair_color!=hair_color);
  ELSIF action='pin_reset' THEN
   IF NOT teacher THEN RETURN jsonb_build_object('error','FORBIDDEN','__http',403); END IF;
   IF NOT EXISTS(SELECT 1 FROM public.spark_students WHERE id=student) OR coalesce(p_body->>'newPin','') !~ '^[0-9]{6}$' THEN RETURN jsonb_build_object('error','INVALID_PIN','__http',400); END IF;
@@ -334,6 +370,8 @@ BEGIN
  SELECT jsonb_build_object('user',actor_profile,
  'selfStudy',CASE WHEN teacher THEN null ELSE public.spark_study_summary(actor_id) END,
  'outfits',(SELECT jsonb_agg(to_jsonb(o)||jsonb_build_object('availableToBuy',public.spark_outfit_on_sale(o.sale_month,now())) ORDER BY cost,id) FROM public.spark_outfits o),
+ 'hairstyles',(SELECT jsonb_agg(to_jsonb(h) ORDER BY sort_order) FROM public.spark_hairstyles h),
+ 'ownedHairstyles',coalesce((SELECT jsonb_agg(id ORDER BY sort_order) FROM public.spark_hairstyles WHERE cost=0 OR EXISTS(SELECT 1 FROM public.spark_hair_items WHERE student_id=actor_id AND hair_id=id)),'[]'::jsonb),
  'ownedOutfits',coalesce((SELECT jsonb_agg(id ORDER BY id) FROM public.spark_outfits WHERE cost=0 OR EXISTS(SELECT 1 FROM public.spark_avatar_items WHERE student_id=actor_id AND outfit_id=id)),'[]'::jsonb),
  'classes',(SELECT jsonb_agg(id ORDER BY sort_order) FROM public.spark_classes),
  'students',coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM public.spark_students s WHERE teacher OR id=actor_id),'[]'::jsonb),
@@ -342,7 +380,7 @@ BEGIN
  'gifts',(SELECT jsonb_agg(profile||jsonb_build_object('cost',cost,'stock',stock,'active',active,'sortOrder',sort_order,'friendCost',friend_cost) ORDER BY active DESC,sort_order,cost,id) FROM public.spark_gifts),
  'slots',(SELECT jsonb_agg(jsonb_build_object('slot',v,'remaining',greatest(0,3-(SELECT count(*) FROM public.spark_redemptions WHERE slot=v AND status!='cancelled'))) ORDER BY v) FROM jsonb_array_elements_text(allowed_slots) v),
  'serverTime',now()) INTO result;
- IF action='export' THEN result:=result||jsonb_build_object('schemaVersion',6,'studyAttempts',(SELECT coalesce(jsonb_agg(to_jsonb(a)),'[]'::jsonb) FROM public.spark_study_attempts a),'exportedAt',now(),'avatarItems',(SELECT coalesce(jsonb_agg(to_jsonb(i)),'[]'::jsonb) FROM public.spark_avatar_items i)); END IF;
+ IF action='export' THEN result:=result||jsonb_build_object('schemaVersion',7,'hairItems',(SELECT coalesce(jsonb_agg(to_jsonb(h)),'[]'::jsonb) FROM public.spark_hair_items h),'studyAttempts',(SELECT coalesce(jsonb_agg(to_jsonb(a)),'[]'::jsonb) FROM public.spark_study_attempts a),'exportedAt',now(),'avatarItems',(SELECT coalesce(jsonb_agg(to_jsonb(i)),'[]'::jsonb) FROM public.spark_avatar_items i)); END IF;
  IF action='pin_reset' THEN result:=result||jsonb_build_object('issuedPin',p_body->>'newPin'); END IF;
  RETURN result||study_response;
 END;

@@ -1,8 +1,11 @@
 import { useId } from "react";
+import AvatarHair from "./avatar-hair";
 import { ChristmasBody, ChristmasHead } from "./christmas-avatar-parts";
 export type AvatarProfile = {
   avatar_style?: string;
   avatar_outfit?: string;
+  avatar_hair?: string;
+  avatar_hair_color?: string;
   avatar_version?: number;
   avatar_updated_at?: string;
 };
@@ -10,14 +13,20 @@ export default function SchoolAvatar({
   profile = {},
   label = "Student avatar",
   className = "",
+  portrait = false,
 }: {
   profile?: AvatarProfile;
   label?: string;
   className?: string;
+  portrait?: boolean;
 }) {
   const id = useId().replaceAll(":", "");
   const girl = profile.avatar_style === "girl",
     outfit = profile.avatar_outfit ?? "uniform";
+  const hair = profile.avatar_hair ?? "original";
+  const hairColor = /^#[0-9a-f]{6}$/i.test(profile.avatar_hair_color ?? "")
+    ? profile.avatar_hair_color!
+    : "#423238";
   const sport = outfit === "sport",
     galaxy = outfit === "galaxy",
     rainbow = outfit === "rainbow",
@@ -52,11 +61,13 @@ export default function SchoolAvatar({
   return (
     <svg
       className={"school-avatar " + className}
-      viewBox="0 0 240 300"
+      viewBox={portrait ? "40 0 160 150" : "0 0 240 300"}
       role="img"
       aria-label={label}
       data-avatar-style={profile.avatar_style ?? "neutral"}
       data-avatar-outfit={outfit}
+      data-avatar-hair={hair}
+      data-avatar-hair-color={hairColor}
       data-avatar-version={profile.avatar_version ?? 1}
     >
       <defs>
@@ -117,12 +128,7 @@ export default function SchoolAvatar({
           strokeWidth="3"
         />
       )}
-      {girl && (
-        <path
-          d="M71 72Q69 24 119 24Q173 22 171 79L174 139Q156 148 145 121H92Q78 151 65 133Z"
-          fill="#423238"
-        />
-      )}
+      <AvatarHair hair={hair} color={hairColor} girl={girl} layer="back" />
       <path
         d="M88 210L113 209L114 270H90Z"
         fill={
@@ -264,31 +270,7 @@ export default function SchoolAvatar({
       <ellipse cx="76" cy="82" rx="9" ry="12" fill="#f7c09e" />
       <ellipse cx="164" cy="82" rx="9" ry="12" fill="#f7c09e" />
       <ellipse cx="120" cy="78" rx="44" ry="47" fill={"url(#" + id + "skin)"} />
-      <path
-        d={
-          girl
-            ? "M77 70Q71 29 119 29Q170 27 164 72Q144 62 132 48Q112 70 77 70Z"
-            : "M77 72Q69 33 104 28Q130 14 149 32Q171 40 163 74L150 57L143 65L137 49L124 59L114 47L101 61L93 55Z"
-        }
-        fill="#423238"
-      />
-      <path
-        d="M88 44q19-15 43-9"
-        fill="none"
-        stroke="#6c5050"
-        strokeWidth="5"
-        strokeLinecap="round"
-        opacity=".65"
-      />
-      {girl && (
-        <>
-          <path d="M162 66v45q8-12 6-27" fill="#423238" />
-          <path
-            d="m160 53 11-5 1 12-11-3-7 6-3-11Z"
-            fill={festive ? "#216b54" : sport ? "#f4ad36" : "#ae75bf"}
-          />
-        </>
-      )}
+      <AvatarHair hair={hair} color={hairColor} girl={girl} layer="front" />
       <path
         d="M98 73q6-4 12 0m20 0q6-4 12 0"
         fill="none"

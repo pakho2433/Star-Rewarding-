@@ -2314,3 +2314,143 @@ legend,
     display: none;
   }
 }
+
+.hair-studio {
+  padding: 24px;
+  border: 1px solid #d9ccec;
+  border-radius: 26px;
+  background: linear-gradient(135deg, #f9f0ff, #f1faff 65%, #fff6e9);
+}
+.hair-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  color: #9d74bb;
+}
+.hair-studio .section-heading h2 {
+  margin-top: 9px;
+}
+.hair-colour-panel {
+  background: #ffffffb8;
+  border: 1px solid #eadff4;
+  border-radius: 18px;
+  padding: 17px;
+  margin-bottom: 24px;
+}
+.hair-colour-panel > label {
+  font-size: 14px;
+  font-weight: 700;
+}
+.hair-palette {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.hair-swatch {
+  width: 28px;
+  height: 28px;
+  border: 3px solid white;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px #d6c8df;
+}
+.hair-swatch.selected {
+  outline: 2px solid #9969c2;
+  outline-offset: 2px;
+}
+.hair-swatch:focus-visible {
+  outline: 3px solid #68458e;
+  outline-offset: 3px;
+}
+.hair-custom-colour {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hair-custom-colour input[type="color"] {
+  width: 44px;
+  height: 38px;
+  padding: 3px;
+  border: 1px solid #d8c5e5;
+  background: white;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.hair-custom-colour label {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #8f75a3;
+}
+.hair-custom-colour input[type="text"] {
+  width: 100px;
+  padding: 10px;
+  border: 1px solid #d8c5e5;
+  border-radius: 9px;
+  font:
+    13px ui-monospace,
+    monospace;
+  color: #624979;
+  background: white;
+}
+.hair-custom-colour .button {
+  font-size: 12px;
+  padding: 10px 14px;
+}
+.hair-colour-panel > small {
+  display: block;
+  color: #9982aa;
+  font-size: 11px;
+  margin-top: 12px;
+  line-height: 1.6;
+}
+.hair-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
+  gap: 11px;
+}
+.hair-card {
+  padding: 12px 8px;
+  min-width: 0;
+}
+.hair-card .school-avatar {
+  width: 100%;
+  max-width: 140px;
+  height: 116px;
+}
+.hair-card strong {
+  font-size: 12px;
+}
+.hair-card > span {
+  font-size: 10px;
+}
+.hair-group-title {
+  font-size: 15px;
+  margin: 22px 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.hair-group-title > span {
+  background: #f6e6f4;
+  color: #a278ab;
+  border-radius: 15px;
+  padding: 5px 8px;
+  font-size: 9px;
+  letter-spacing: 0.7px;
+}
+.hair-shop-note {
+  color: #9680aa;
+  margin: -3px 0 14px;
+  line-height: 1.6;
+}
+@media (max-width: 600px) {
+  .hair-studio {
+    padding: 19px 14px;
+  }
+  .hair-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

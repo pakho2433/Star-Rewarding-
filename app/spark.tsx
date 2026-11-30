@@ -55,6 +55,7 @@ import {
   reasons,
   gifts as giftCatalog,
 } from "../lib/catalog";
+import type { Hairstyle } from "./avatar-hair-shop";
 type Student = AvatarProfile & {
   id: string;
   zh: string;
@@ -96,6 +97,8 @@ type Data = {
   slots: { slot: string; remaining: number }[];
   outfits: Outfit[];
   ownedOutfits: string[];
+  hairstyles: Hairstyle[];
+  ownedHairstyles: string[];
   selfStudy?: StudySummary | null;
 };
 type Translate = (zh: string, en: string) => string;
@@ -109,6 +112,8 @@ const empty: Data = {
   slots: [],
   outfits: [],
   ownedOutfits: [],
+  hairstyles: [],
+  ownedHairstyles: [],
 };
 const errors: Record<string, [string, string]> = {
   INVALID_LOGIN: [
@@ -120,6 +125,19 @@ const errors: Record<string, [string, string]> = {
     "Five incorrect attempts. Wait 15 minutes or ask your teacher to reset the PIN.",
   ],
   INVALID_PIN: ["PIN 格式不正確", "Invalid PIN format"],
+  INVALID_HAIR: [
+    "請選擇適合目前造型的髮型",
+    "Choose a hairstyle for your current avatar style",
+  ],
+  INVALID_HAIR_COLOR: [
+    "請輸入有效的 6 位 HEX 髮色色碼",
+    "Enter a valid 6-digit hex hair colour",
+  ],
+  HAIR_LOCKED: ["請先解鎖這個髮型", "Please unlock this hairstyle first"],
+  FREE_HAIR: [
+    "這個髮型免費，直接選用即可",
+    "This hairstyle is free; select it to use",
+  ],
   INVALID_AVATAR: [
     "請選擇有效的造型及服飾",
     "Please choose a valid avatar and outfit",
@@ -564,12 +582,20 @@ export default function Spark() {
             },
           )
         : e.category === "avatar"
-          ? t("購買服飾 · ", "Outfit purchase · ") +
+          ? t(
+              data.hairstyles.some((h) => h.id === e.reason)
+                ? "解鎖髮型 · "
+                : "購買服飾 · ",
+              data.hairstyles.some((h) => h.id === e.reason)
+                ? "Hairstyle unlock · "
+                : "Outfit purchase · ",
+            ) +
             name(
-              data.outfits.find((o) => o.id === e.reason) ?? {
-                zh: e.reason,
-                en: e.reason,
-              },
+              data.outfits.find((o) => o.id === e.reason) ??
+                data.hairstyles.find((h) => h.id === e.reason) ?? {
+                  zh: e.reason,
+                  en: e.reason,
+                },
             )
           : ["redemption", "refund"].includes(e.category)
             ? t(
@@ -589,7 +615,7 @@ export default function Spark() {
           v === "self_study"
             ? "自學園地"
             : v === "avatar"
-              ? "服飾購買"
+              ? "造型購買"
               : v === "system"
                 ? "系統"
                 : v === "refund"
@@ -599,7 +625,7 @@ export default function Spark() {
           v === "self_study"
             ? "Self-study"
             : v === "avatar"
-              ? "Avatar outfit"
+              ? "Avatar purchases"
               : v === "system"
                 ? "System"
                 : v === "refund"
@@ -1052,8 +1078,8 @@ export default function Spark() {
                           <h2>{t("我的星賞造型", "My Star Rewarding look")}</h2>
                           <p>
                             {t(
-                              "男生／女生造型、校服及體育服，自由選擇。",
-                              "Choose your style, school uniform and PE kit.",
+                              "自選造型、髮型、髮色及服飾，展現你的個性。",
+                              "Choose your avatar style, hairstyle, hair colour and outfits.",
                             )}
                           </p>
                           <button
@@ -1573,6 +1599,8 @@ export default function Spark() {
                     student={me}
                     outfits={data.outfits ?? []}
                     owned={data.ownedOutfits ?? []}
+                    hairstyles={data.hairstyles ?? []}
+                    ownedHairstyles={data.ownedHairstyles ?? []}
                     lang={lang}
                     busy={busy}
                     action={action}
@@ -1859,8 +1887,8 @@ export default function Spark() {
                             { id: "system", zh: "系統", en: "System" },
                             {
                               id: "avatar",
-                              zh: "服飾購買",
-                              en: "Avatar outfit",
+                              zh: "造型購買",
+                              en: "Avatar purchases",
                             },
                           ].map((c) => (
                             <option key={c.id} value={c.id}>

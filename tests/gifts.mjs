@@ -210,7 +210,7 @@ try {
   r = await call({ action: "export" }, admin);
   check(
     r.status === 200 &&
-      r.data.schemaVersion === 6 &&
+      r.data.schemaVersion === 7 &&
       r.data.gifts.length === 15,
     "Backup retains active and archived gift definitions",
   );

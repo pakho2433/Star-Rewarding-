@@ -1,0 +1,32 @@
+BEGIN;
+SELECT pg_advisory_xact_lock(8301130);
+DO $$
+DECLARE learner text:=repeat(md5(gen_random_uuid()::text),2); result jsonb; before_ledger integer;
+BEGIN
+ INSERT INTO public.spark_sessions VALUES(learner,'student-02',now()+interval '5 minutes');
+ INSERT INTO public.spark_hairstyles VALUES('__hair_fixture','測試髮型','Test hair','any',10,999);
+ INSERT INTO public.spark_outfits(id,zh,en,cost) VALUES('__outfit_fixture','測試服飾','Test outfit',50);
+ SELECT count(*) INTO before_ledger FROM public.spark_ledger WHERE student_id='student-02';
+ UPDATE public.spark_students SET balance=5 WHERE id='student-02';
+ result:=public.spark_api(learner,jsonb_build_object('action','hair_buy','style','boy','hairId','__hair_fixture','hairColor','#123456','requestId',gen_random_uuid()::text));
+ ASSERT result->>'error'='INSUFFICIENT_POINTS','Five points cannot buy ten-point hair';
+ ASSERT (SELECT balance=5 FROM public.spark_students WHERE id='student-02'),'Failed purchase keeps balance';
+ ASSERT NOT EXISTS(SELECT 1 FROM public.spark_hair_items WHERE student_id='student-02' AND hair_id='__hair_fixture'),'Failed purchase creates no ownership';
+ result:=public.spark_api(learner,'{"action":"avatar_save","style":"boy","outfitId":"uniform","hairId":"__hair_fixture"}');
+ ASSERT result->>'error'='HAIR_LOCKED','Unowned hair cannot be worn for free';
+ UPDATE public.spark_students SET balance=100 WHERE id='student-02';
+ result:=public.spark_api(learner,jsonb_build_object('action','avatar_buy','style','boy','outfitId','__outfit_fixture','hairId','__hair_fixture','requestId',gen_random_uuid()::text));
+ ASSERT result->>'error'='HAIR_LOCKED','Outfit buy cannot bypass hair ownership';
+ ASSERT (SELECT balance=100 FROM public.spark_students WHERE id='student-02'),'Locked hair does not deduct outfit cost';
+ result:=public.spark_api(learner,jsonb_build_object('action','hair_buy','style','boy','outfitId','__outfit_fixture','hairId','__hair_fixture','requestId',gen_random_uuid()::text));
+ ASSERT result->>'error'='OUTFIT_LOCKED','Hair buy cannot unlock unowned clothing';
+ ASSERT (SELECT balance=100 FROM public.spark_students WHERE id='student-02'),'Locked clothing does not deduct hair cost';
+ result:=public.spark_api(learner,jsonb_build_object('action','hair_buy','style','boy','hairId','__hair_fixture','hairColor','url(#bad)','requestId',gen_random_uuid()::text));
+ ASSERT result->>'error'='INVALID_HAIR_COLOR','Invalid colour cannot be injected';
+ ASSERT (SELECT count(*)=before_ledger FROM public.spark_ledger WHERE student_id='student-02'),'All rejected requests create no ledger entries';
+ ASSERT NOT has_table_privilege('anon','public.spark_hair_items','SELECT'),'Hair purchases are private';
+ ASSERT NOT has_table_privilege('authenticated','public.spark_students','UPDATE'),'Clients cannot modify hair without API checks';
+END;
+$$;
+ROLLBACK;
+SELECT '12 hairstyle affordability, ownership, atomicity and permissions checks passed; all fixtures rolled back.' AS verification;

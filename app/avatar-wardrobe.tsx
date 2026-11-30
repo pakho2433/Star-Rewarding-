@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, LockKeyhole, Shirt, Star, ShoppingBag } from "lucide-react";
 import SchoolAvatar, { type AvatarProfile } from "./school-avatar";
+import AvatarHairShop, { type Hairstyle } from "./avatar-hair-shop";
 export type Outfit = {
   id: string;
   zh: string;
@@ -18,6 +19,8 @@ type Props = {
   };
   outfits: Outfit[];
   owned: string[];
+  hairstyles: Hairstyle[];
+  ownedHairstyles: string[];
   lang: "zh" | "en";
   busy: boolean;
   action: (body: Record<string, unknown>) => Promise<unknown>;
@@ -26,6 +29,8 @@ export default function AvatarWardrobe({
   student,
   outfits,
   owned,
+  hairstyles,
+  ownedHairstyles,
   lang,
   busy,
   action,
@@ -33,7 +38,13 @@ export default function AvatarWardrobe({
   const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
   const [style, setStyle] = useState(student.avatar_style ?? "neutral"),
     [outfit, setOutfit] = useState(student.avatar_outfit ?? "uniform"),
-    [purchase, setPurchase] = useState<Outfit | null>(null),
+    [hair, setHair] = useState(student.avatar_hair ?? "original"),
+    [hairColor, setHairColor] = useState(
+      student.avatar_hair_color ?? "#423238",
+    ),
+    [purchase, setPurchase] = useState<(Outfit & { kind?: "hair" }) | null>(
+      null,
+    ),
     [saved, setSaved] = useState(false);
   const purchaseId = useRef<string | null>(null);
   const dialog = useRef<HTMLDialogElement | null>(null);
@@ -41,10 +52,44 @@ export default function AvatarWardrobe({
     if (purchase) dialog.current?.showModal();
   }, [purchase]);
   useEffect(() => {
+    setHair(student.avatar_hair ?? "original");
+    setHairColor(student.avatar_hair_color ?? "#423238");
     setStyle(student.avatar_style ?? "neutral");
     setOutfit(student.avatar_outfit ?? "uniform");
-  }, [student.id, student.avatar_style, student.avatar_outfit]);
+  }, [
+    student.id,
+    student.avatar_style,
+    student.avatar_outfit,
+    student.avatar_hair,
+    student.avatar_hair_color,
+  ]);
   const validStyle = style === "boy" || style === "girl";
+  const validColour = /^#[0-9a-f]{6}$/i.test(hairColor);
+  const avatarDraft = {
+    avatar_style: style,
+    avatar_outfit: outfit,
+    avatar_hair: hair,
+    avatar_hair_color: hairColor,
+  };
+  const changeStyle = (next: string) => {
+    setStyle(next);
+    setSaved(false);
+    const selected = hairstyles.find((h) => h.id === hair);
+    if (selected && selected.style !== "any" && selected.style !== next)
+      setHair("original");
+  };
+  const save = async () => {
+    if (
+      await action({
+        action: "avatar_save",
+        style,
+        outfitId: outfit,
+        hairId: hair,
+        hairColor,
+      })
+    )
+      setSaved(true);
+  };
   const isOwned = (o: Outfit) => o.cost === 0 || owned.includes(o.id);
   const select = (o: Outfit) => {
     setSaved(false);
@@ -56,6 +101,7 @@ export default function AvatarWardrobe({
   };
   const purchaseAvailable =
     !purchase ||
+    purchase.kind === "hair" ||
     outfits.find((o) => o.id === purchase.id)?.availableToBuy !== false;
   const paidCard = (o: Outfit) => (
     <button
@@ -71,7 +117,7 @@ export default function AvatarWardrobe({
         </span>
       )}
       <SchoolAvatar
-        profile={{ avatar_style: style, avatar_outfit: o.id }}
+        profile={{ ...avatarDraft, avatar_outfit: o.id }}
         label={t(o.zh, o.en)}
       />
       <strong>{t(o.zh, o.en)}</strong>
@@ -102,7 +148,7 @@ export default function AvatarWardrobe({
           <span className="avatar-stage-spark one">✦</span>
           <span className="avatar-stage-spark two">✧</span>
           <SchoolAvatar
-            profile={{ avatar_style: style, avatar_outfit: outfit }}
+            profile={avatarDraft}
             label={t("我的造型預覽", "My avatar preview")}
           />
         </div>
@@ -121,7 +167,7 @@ export default function AvatarWardrobe({
             aria-pressed={style === "boy"}
             className={style === "boy" ? "active" : ""}
             onClick={() => {
-              setStyle("boy");
+              changeStyle("boy");
               setSaved(false);
             }}
           >
@@ -132,7 +178,7 @@ export default function AvatarWardrobe({
             aria-pressed={style === "girl"}
             className={style === "girl" ? "active" : ""}
             onClick={() => {
-              setStyle("girl");
+              changeStyle("girl");
               setSaved(false);
             }}
           >
@@ -149,13 +195,8 @@ export default function AvatarWardrobe({
         )}
         <button
           className="button primary"
-          disabled={busy || !validStyle}
-          onClick={async () => {
-            if (
-              await action({ action: "avatar_save", style, outfitId: outfit })
-            )
-              setSaved(true);
-          }}
+          disabled={busy || !validStyle || !validColour}
+          onClick={save}
         >
           <Check size={18} />
           {t("儲存我的造型", "Save my avatar")}
@@ -170,6 +211,29 @@ export default function AvatarWardrobe({
         )}
       </div>
       <div className="wardrobe-catalog">
+        <AvatarHairShop
+          styles={hairstyles}
+          owned={ownedHairstyles}
+          style={style}
+          hair={hair}
+          color={hairColor}
+          lang={lang}
+          busy={busy}
+          canSave={validStyle && validColour}
+          onSave={() => void save()}
+          onColor={(v) => {
+            setHairColor(v);
+            setSaved(false);
+          }}
+          onSelect={(h) => {
+            setSaved(false);
+            if (h.cost === 0 || ownedHairstyles.includes(h.id)) setHair(h.id);
+            else {
+              purchaseId.current = crypto.randomUUID();
+              setPurchase({ ...h, kind: "hair" });
+            }
+          }}
+        />
         <section className="wardrobe-section">
           <div className="section-heading">
             <div>
@@ -200,7 +264,7 @@ export default function AvatarWardrobe({
                   onClick={() => select(o)}
                 >
                   <SchoolAvatar
-                    profile={{ avatar_style: style, avatar_outfit: o.id }}
+                    profile={{ ...avatarDraft, avatar_outfit: o.id }}
                     label={t(o.zh, o.en)}
                   />
                   <strong>{t(o.zh, o.en)}</strong>
@@ -270,16 +334,24 @@ export default function AvatarWardrobe({
           }}
         >
           <SchoolAvatar
-            profile={{ avatar_style: style, avatar_outfit: purchase.id }}
+            profile={{
+              ...avatarDraft,
+              ...(purchase.kind === "hair"
+                ? { avatar_hair: purchase.id }
+                : { avatar_outfit: purchase.id }),
+            }}
             label={t(purchase.zh, purchase.en)}
           />
           <h2 id="outfit-confirm-title">
-            {t("購買並穿上", "Buy and wear")} · {t(purchase.zh, purchase.en)}
+            {purchase.kind === "hair"
+              ? t("解鎖並使用髮型", "Unlock and use hairstyle")
+              : t("購買並穿上", "Buy and wear")}{" "}
+            · {t(purchase.zh, purchase.en)}
           </h2>
           <p>
             {t(
-              `花費 ${purchase.cost} 分，購買後可永久換穿。`,
-              `Spend ${purchase.cost} points to own this outfit permanently.`,
+              `花費 ${purchase.cost} 分，購買後可永久使用。`,
+              `Spend ${purchase.cost} points to own this ${purchase.kind === "hair" ? "hairstyle" : "outfit"} permanently.`,
             )}
           </p>
           <p>
@@ -291,6 +363,14 @@ export default function AvatarWardrobe({
               {t(
                 "這款服飾只在 12 月開放購買。",
                 "This outfit is only on sale in December.",
+              )}
+            </p>
+          )}
+          {!validColour && (
+            <p className="form-error">
+              {t(
+                "請先輸入有效的髮色色碼。",
+                "Enter a valid hair colour first.",
               )}
             </p>
           )}
@@ -323,14 +403,17 @@ export default function AvatarWardrobe({
               disabled={
                 busy ||
                 !validStyle ||
+                !validColour ||
                 !purchaseAvailable ||
                 student.balance < purchase.cost
               }
               onClick={async () => {
                 const result = await action({
-                  action: "avatar_buy",
+                  action: purchase.kind === "hair" ? "hair_buy" : "avatar_buy",
                   style,
-                  outfitId: purchase.id,
+                  outfitId: purchase.kind === "hair" ? outfit : purchase.id,
+                  hairId: purchase.kind === "hair" ? purchase.id : hair,
+                  hairColor,
                   requestId: purchaseId.current,
                 });
                 if (result) {

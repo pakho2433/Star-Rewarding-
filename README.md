@@ -33,15 +33,17 @@
 
 學生可在「我的 Avatar」選男生／女生造型、預覽及儲存。每位學生預設都有中性校服 Avatar；未選造型前不推斷學生性別。學校校服及體育服永久免費，顏色參考用戶提供的校服相片，以通用卡通 SVG 繪製，不儲存或展示學生原相。
 
-服飾商店提供星際探險裝、彩虹休閒裝及小小藝術家，每套 50 分。確認購買後會原子扣分、永久解鎖並穿上；重試及重複購買不會再次扣分。已購服飾可免費換穿，未購買及餘額不足會由後台拒絕，支出列入「服飾購買」積分紀錄。
+服飾商店提供星際探險裝、彩虹休閒裝及小小藝術家，每套 50 分。確認購買後會原子扣分、永久解鎖並穿上；重試及重複購買不會再次扣分。已購服飾可免費換穿，未購買及餘額不足會由後台拒絕，支出列入「造型購買」積分紀錄。
+
+髮型工作室提供女生免費的辮子、馬尾、雙馬尾，以及每款 10 分的波浪長髮、波波頭、雙丸子頭、齊蔭丸子頭。男生免費款為剃短髮、平頭、短刺髮；兩側漸層、刺蝟頭、Afro、頂髻、鬈髮、髒辮各 10 分。另保留原有免費髮型，未推斷任何學生性別。付費款只購一次，之後可永久換用；切換男女造型會保留全部擁有權。髮色可免費任意選擇，提供色板、顏色選擇器及 #RRGGBB 輸入。儲存後所有 Avatar 位置及掃 QR 頁同步更新。參考照片僅用於卡通設計，不會上傳或作學生頭像。
 
 「12 月聖誕限定」另提供聖誕格紋裙、聖誕老人裝、馴鹿裝，每套 50 分。服飾為參考造型繪製的 Avatar 插圖，男女造型皆可穿著；不使用參考照片中的人物。按香港時間，每年 12 月 1 日至 31 日接受新購買，已購入則全年可免費換穿。後台 `sale_month` 與 `spark_outfit_on_sale` 共同決定購買資格；修改手機日期或請求內的價格／月份不會繞過檢查。介面顯示後台提供的 `availableToBuy`，非售賣月份仍顯示已擁有的服飾。
 
 學生帳戶、自己的 QR 頁、老師學生名單及掃碼頁均顯示雲端保存的 Avatar。每次開啟掃碼連結均重新讀取，已開啟的掃碼頁在可見時每 10 秒更新，切回頁面亦刷新；更新不會清空正在輸入的 PIN。登入帳戶每 15 秒刷新，老師掃碼視窗使用該學生的最新資料。現有 QR 不需重印。
 
-Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items。兩個表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 6 包含外觀、擁有權、購買流水、自學練習、已下架禮物及午餐朋友加購紀錄。
+Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items，髮型及擁有權儲存在 spark_hairstyles / spark_hair_items。相關表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 7 包含髮型與髮色、hairItems、服飾、擁有權、購買流水、自學練習、已下架禮物及午餐朋友加購紀錄。
 
-學生登入後可到「自學園地」選擇 P3 或 P5 英文時態練習。P3 提供 Simple present、Present continuous、Simple past 三組，使用較短句子及日常詞彙；P5 提供這三種時態，加上 Future tense（will）、Present perfect、Mixed tenses，共六組。合計九組，每組五題。每題須選對動詞並點選圈出正確時間提示詞，才算答對一題。Look! / Listen! 亦作為現在進行式的情境提示。練習及積分紀錄均標示級別，學生可自行切換級別。
+學生登入後可到「自學園地」進入所屬年級的英文時態練習。P3 提供 Simple present、Present continuous、Simple past 三組，使用較短句子及日常詞彙；P5 提供這三種時態，加上 Future tense（will）、Present perfect、Mixed tenses，共六組。合計九組，每組五題。每題須選對動詞並點選圈出正確時間提示詞，才算答對一題。Look! / Listen! 亦作為現在進行式的情境提示。練習及積分紀錄均標示級別，只有 7A 虛構測試班可切換兩級。
 
 每組答對 0–2 題得 0 分，3–4 題（60%–80%）得 1 分，全對得 2 分。同一組每日最多 2 分，重做只補進步差額；P3 與 P5 全部自學練習共用每日合計最多 10 分，按香港時間午夜重設。切換級別不會重設額度。達上限仍可練習及查看逐題解說，但不再加分。跨午夜交卷按交卷當日計算，未交卷內容不發分。
 
@@ -104,11 +106,14 @@ TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study:p3
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:gifts
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:christmas
+TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:hair
 ```
 
 另有 21 項 PIN 測試涵蓋兩種登入、全部學生身份隔離、錯誤班別／QR、登入鎖定、重設及 session 撤銷。測試須提供本機私密 credential JSON（id、role、class、pin），請勿加入 Git。28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額與庫存模式、流水對帳、登出撤銷。25 項禮物測試核對 11 款名稱、價格、不限量、下架保護、兌換與全數退款，以及午餐 400 + 朋友 150 分的後台核算和重試保護。`tests/gift-transactions.sql` 以完整回滾測試下架禮物退款、有限庫存售罄及只有 450 分時可換 400 分午餐、但不可換 550 分朋友方案。測試只用原有 7A 虛構學生，勿改為真實學生資料庫。
 
 聖誕服飾 API 測試在 12 月執行 12 項檢查，包括 3 款價格、永久擁有、並行重複購買與老師 QR 最新造型；只用 7A 的 student-02，會留下有效購買流水。`tests/christmas-transactions.sql` 另以完整回滾執行 17 項月份邊界、非售賣月份拒絕扣分、偽造日期、跨月份換穿及重試檢查，全部測試資料均回滾。
+
+髮型 API 測試有 34 項檢查，涵蓋全部免費及付費款、任意髮色、非法輸入、10 分後台價格、並行重試、永久擁有、身份隔離、舊客戶端相容、QR 最新髮色及 schemaVersion 7 備份。只使用原有 7A 虛構學生，會留下 10 款髮型有效購買流水。`tests/hair-transactions.sql` 的 12 項回滾檢查驗證不足 10 分、未解鎖髮型／服飾組合不會先扣分及私密表權限。
 
 自學的 25 項 API 測試涵蓋九組題庫、動詞與時間提示詞雙重批改、0 / 1 / 2 分門檻、香港日期、進步補差額、交卷重試、並行每日上限、達上限繼續練習、身份隔離及流水對帳。另有 12 項 P3 測試核對三組批改、級別紀錄、進步補差額及跨 P3／P5 共用每日額度。只使用原有 7A 虛構學生。`scripts/english-tense-bank.mjs` 及 `scripts/p3-tense-bank.mjs` 是資料庫種子及測試參照，不可在瀏覽器程式中匯入。
 
