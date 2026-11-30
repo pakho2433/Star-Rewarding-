@@ -84,7 +84,9 @@ const submit = (a, choices = answers(a), extra = {}) =>
   );
 try {
   check(
-    exercises.length === 6 &&
+    exercises.length === 9 &&
+      exercises.filter((e) => e.level === "P3").length === 3 &&
+      exercises.filter((e) => e.level === "P5").length === 6 &&
       exercises.every(
         (e) =>
           e.questions.length === 5 &&
@@ -92,11 +94,12 @@ try {
             (q) =>
               q.options.length === 4 &&
               new Set(q.options).size === 4 &&
+              q.parts.filter((p) => p === "_____").length === 1 &&
               q.parts[q.indicator] !== "_____" &&
               q.options[q.answer],
           ),
       ),
-    "All six P5 tense sets have five valid verb-and-time questions",
+    "All nine P3 and P5 tense sets have five valid verb-and-time questions",
   );
   let r = await call({ action: "study_start", exerciseId: exercises[0].id });
   check(r.status === 401, "Anonymous users cannot earn practice points");
@@ -108,7 +111,7 @@ try {
   r = await call({ action: "study_start", exerciseId: "missing" }, token);
   check(r.status === 404, "Unknown exercises are rejected");
   check(
-    learner.data.selfStudy.exercises.length === 6 &&
+    learner.data.selfStudy.exercises.length === 9 &&
       !JSON.stringify(learner.data.selfStudy).includes("explanationEn"),
     "Directory includes metadata without answer keys",
   );
@@ -236,7 +239,7 @@ try {
     results.every(
       (x) => x.status === 200 && x.data.studyResult.targetPoints === 2,
     ),
-    "All six tense exercises can be completed",
+    "All nine P3 and P5 tense exercises can be completed",
   );
   let final = await call(undefined, token);
   check(

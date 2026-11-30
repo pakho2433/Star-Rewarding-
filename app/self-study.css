@@ -115,6 +115,62 @@
   justify-content: space-between;
   gap: 15px;
 }
+.study-level-picker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.study-level-buttons {
+  display: flex;
+  gap: 10px;
+}
+.study-level-buttons button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border: 1px solid #e7d9f4;
+  border-radius: 15px;
+  background: #fff;
+  color: #9d88af;
+  font: inherit;
+  cursor: pointer;
+}
+.study-level-buttons button.active {
+  background: #eee0ff;
+  border-color: #b78ddf;
+  color: #7950ab;
+  box-shadow: 0 3px 0 #ded0ed;
+}
+.study-level-buttons button:focus-visible {
+  outline: 3px solid #8054af;
+  outline-offset: 3px;
+}
+.study-level-buttons span {
+  font-weight: 800;
+  font-size: 18px;
+}
+.study-level-buttons small {
+  font-size: 11px;
+}
+.study-level-picker > p {
+  color: #9982aa;
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 0;
+}
+@media (max-width: 460px) {
+  .study-level-buttons {
+    width: 100%;
+  }
+  .study-level-buttons button {
+    flex: 1;
+    padding: 12px 15px;
+    justify-content: center;
+  }
+}
 .study-intro h3 {
   margin: 0 0 6px;
   font-size: 21px;

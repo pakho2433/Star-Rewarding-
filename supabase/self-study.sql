@@ -32,7 +32,7 @@ CREATE FUNCTION public.spark_study_summary(p_student text) RETURNS jsonb LANGUAG
     'todayBest', (SELECT max(correct)*100/5 FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=e.id AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date)
   ) ORDER BY e.sort_order) FROM public.spark_study_exercises e WHERE e.active),'[]'::jsonb),
   'recent',coalesce((SELECT jsonb_agg(r ORDER BY "submittedAt" DESC,id DESC) FROM (
-    SELECT id,exercise_id AS "exerciseId",exercise_profile->>'zh' AS zh,exercise_profile->>'en' AS en,correct,5 AS total,
+    SELECT id,exercise_id AS "exerciseId",exercise_profile->>'zh' AS zh,exercise_profile->>'en' AS en,exercise_profile->>'level' AS level,correct,5 AS total,
       awarded_points AS "awardedPoints",target_points AS "targetPoints",submitted_at AS "submittedAt",learning_day AS "learningDay"
     FROM public.spark_study_attempts WHERE student_id=p_student AND submitted_at IS NOT NULL ORDER BY submitted_at DESC,id DESC LIMIT 12
   ) r),'[]'::jsonb)
@@ -86,7 +86,7 @@ BEGIN
     awarded_points=award,learning_day=today,submitted_at=now() WHERE id=a.id RETURNING * INTO a;
    IF award>0 THEN
     INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,note,actor)
-     VALUES('study-'||a.id,p_student,award,'self_study',a.exercise_id,correct_count||'/5 · P5 English · '||(a.exercise_profile->>'en'),p_student);
+     VALUES('study-'||a.id,p_student,award,'self_study',a.exercise_id,correct_count||'/5 · '||(a.exercise_profile->>'level')||' English · '||(a.exercise_profile->>'en'),p_student);
     UPDATE public.spark_students SET balance=balance+award WHERE id=p_student;
    END IF;
   END IF;

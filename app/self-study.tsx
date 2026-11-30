@@ -42,6 +42,7 @@ type Attempt = {
   zh: string;
   en: string;
   questions: Question[];
+  level: string;
 };
 type Result = Attempt & {
   answers: { option: number; indicator: number }[];
@@ -64,6 +65,7 @@ export type StudySummary = {
     exerciseId: string;
     zh: string;
     en: string;
+    level: string;
     correct: number;
     total: number;
     awardedPoints: number;
@@ -84,6 +86,7 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
   const [answers, setAnswers] = useState<Choice[]>([]);
   const [index, setIndex] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
+  const [level, setLevel] = useState("P3");
   const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const pending = useRef(false);
@@ -96,6 +99,12 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const locked = busy || submitting;
   const remaining = Math.max(0, summary.dailyLimit - summary.dailyPoints);
+  const levels = [...new Set(summary.exercises.map((e) => e.level))].sort();
+  const selectedLevel = levels.includes(level) ? level : levels[0];
+  const activeLevel = attempt?.level ?? result?.level ?? selectedLevel;
+  const visibleExercises = summary.exercises.filter(
+    (e) => e.level === selectedLevel,
+  );
   const current = attempt?.questions[index];
   const answered = answers.filter(
     (a) => a.option !== null && a.indicator !== null,
@@ -114,6 +123,7 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
       const r = await action({ action: "study_start", exerciseId });
       if (r?.studyAttempt) {
         const a = r.studyAttempt;
+        setLevel(a.level);
         setAttempt(a);
         setAnswers(a.questions.map(() => ({ option: null, indicator: null })));
         setIndex(0);
@@ -183,7 +193,7 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
       <div className="study-welcome">
         <div>
           <span className="study-eyebrow">
-            <Flower2 size={17} /> P5 ENGLISH GARDEN
+            <Flower2 size={17} /> ENGLISH GARDEN · {activeLevel}
           </span>
           <h2>
             {t(
@@ -231,6 +241,36 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
 
       {!attempt && !result && (
         <>
+          <div className="study-level-picker">
+            <div
+              className="study-level-buttons"
+              role="group"
+              aria-label={t("選擇練習級別", "Choose practice level")}
+            >
+              {levels.map((l) => (
+                <button
+                  key={l}
+                  className={selectedLevel === l ? "active" : ""}
+                  aria-pressed={selectedLevel === l}
+                  disabled={locked}
+                  onClick={() => setLevel(l)}
+                >
+                  <span>{l}</span>
+                  <small>
+                    {l === "P3"
+                      ? t("基礎小徑", "Foundations")
+                      : t("進階小徑", "Next steps")}
+                  </small>
+                </button>
+              ))}
+            </div>
+            <p>
+              {t(
+                "P3 及 P5 共用每日 10 分上限。",
+                "P3 and P5 share one daily limit of 10 points.",
+              )}
+            </p>
+          </div>
           <div className="study-intro">
             <div>
               <h3 ref={heading} tabIndex={-1}>
@@ -238,8 +278,8 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
               </h3>
               <p>
                 {t(
-                  "6 組練習 · 每組 5 題 · 選動詞 + 圈時間提示詞",
-                  "6 exercises · 5 questions each · Choose a verb + circle the time clue",
+                  `${selectedLevel} · ${visibleExercises.length} 組練習 · 每組 5 題 · 選動詞 + 圈時間提示詞`,
+                  `${selectedLevel} · ${visibleExercises.length} exercises · 5 questions each · Choose a verb + circle the time clue`,
                 )}
               </p>
             </div>
@@ -248,14 +288,14 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
             </span>
           </div>
           <div className="study-grid">
-            {summary.exercises.map((e, i) => (
+            {visibleExercises.map((e, i) => (
               <article key={e.id} className={"study-card trail-" + i}>
                 <div className="study-card-top">
                   <span className="study-number">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <span className="study-badge">
-                    P5 · {e.questionCount} {t("題", "questions")}
+                    {e.level} · {e.questionCount} {t("題", "questions")}
                   </span>
                 </div>
                 <h3>{lang === "zh" ? e.zh : e.en}</h3>
@@ -317,7 +357,9 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
                       <CheckCircle2 size={19} />
                     </span>
                     <span>
-                      <strong>{lang === "zh" ? a.zh : a.en}</strong>
+                      <strong>
+                        {a.level} · {lang === "zh" ? a.zh : a.en}
+                      </strong>
                       <small>
                         {new Intl.DateTimeFormat(
                           lang === "zh" ? "zh-HK" : "en-GB",
@@ -355,7 +397,7 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
               {t("返回練習小徑", "Back to exercises")}
             </button>
             <span className="study-badge">
-              P5 · {lang === "zh" ? attempt.zh : attempt.en}
+              {attempt.level} · {lang === "zh" ? attempt.zh : attempt.en}
             </span>
           </div>
           <div className="study-question-heading">
@@ -525,7 +567,7 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
             </span>
             <div>
               <span className="study-eyebrow">
-                {lang === "zh" ? result.zh : result.en}
+                {result.level} · {lang === "zh" ? result.zh : result.en}
               </span>
               <h3 ref={heading} tabIndex={-1}>
                 {result.correct === 5

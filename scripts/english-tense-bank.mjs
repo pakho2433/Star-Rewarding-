@@ -1,4 +1,5 @@
 // Seed material for the private database question bank. Never import in the browser.
+import { p3Exercises } from "./p3-tense-bank.mjs";
 const q = (
   parts,
   options,
@@ -316,4 +317,5 @@ export const exercises = [
       ),
     ],
   },
+  ...p3Exercises,
 ];

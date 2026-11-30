@@ -39,9 +39,9 @@
 
 Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items。兩個表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 4 包含外觀、擁有權、購買流水及自學練習紀錄。
 
-學生登入後可到「自學園地」完成 P5 英文練習：Simple present、Present continuous、Simple past、Future tense（will）、Present perfect、Mixed tenses，共六組，每組五題。每題須選對動詞並點選圈出正確時間提示詞，才算答對一題。Look! / Listen! 亦作為現在進行式的情境提示。
+學生登入後可到「自學園地」選擇 P3 或 P5 英文時態練習。P3 提供 Simple present、Present continuous、Simple past 三組，使用較短句子及日常詞彙；P5 提供這三種時態，加上 Future tense（will）、Present perfect、Mixed tenses，共六組。合計九組，每組五題。每題須選對動詞並點選圈出正確時間提示詞，才算答對一題。Look! / Listen! 亦作為現在進行式的情境提示。練習及積分紀錄均標示級別，學生可自行切換級別。
 
-每組答對 0–2 題得 0 分，3–4 題（60%–80%）得 1 分，全對得 2 分。同一組每日最多 2 分，重做只補進步差額；全部自學練習每日合計最多 10 分，按香港時間午夜重設。達上限仍可練習及查看逐題解說，但不再加分。跨午夜交卷按交卷當日計算，未交卷內容不發分。
+每組答對 0–2 題得 0 分，3–4 題（60%–80%）得 1 分，全對得 2 分。同一組每日最多 2 分，重做只補進步差額；P3 與 P5 全部自學練習共用每日合計最多 10 分，按香港時間午夜重設。切換級別不會重設額度。達上限仍可練習及查看逐題解說，但不再加分。跨午夜交卷按交卷當日計算，未交卷內容不發分。
 
 題目及答案快照存於受保護的 spark_study_exercises / spark_study_attempts。API 依登入學生身份批改，忽略用戶傳入的分數或學生 id；選項每次新練習會打亂。交卷前不下發答案及提示詞位置，交卷後才回傳逐題答案及中英文解說。重試同一份交卷只回傳既有結果，改答案須重新練習。每日上限與積分流水在同一交易及寫入鎖內核算，避免並行交卷重複或超額加分；不合格及零分重做亦永久保留練習紀錄。老師可在積分紀錄篩選「自學園地」，JSON 備份包含全部練習快照。
 
@@ -93,11 +93,12 @@ npm run build
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm test
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:login
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study
+TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study:p3
 ```
 
 另有 21 項 PIN 測試涵蓋兩種登入、全部學生身份隔離、錯誤班別／QR、登入鎖定、重設及 session 撤銷。測試須提供本機私密 credential JSON（id、role、class、pin），請勿加入 Git。28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額及庫存競爭、流水對帳、登出撤銷。測試只准從 localhost 代理執行；勿改為真實學生資料庫。
 
-自學的 25 項 API 測試涵蓋六組題庫、動詞與時間提示詞雙重批改、0 / 1 / 2 分門檻、香港日期、進步補差額、交卷重試、並行每日上限、達上限繼續練習、身份隔離及流水對帳，只使用原有 7A 虛構學生。`scripts/english-tense-bank.mjs` 是資料庫種子及測試參照，不可在瀏覽器程式中匯入。
+自學的 25 項 API 測試涵蓋九組題庫、動詞與時間提示詞雙重批改、0 / 1 / 2 分門檻、香港日期、進步補差額、交卷重試、並行每日上限、達上限繼續練習、身份隔離及流水對帳。另有 12 項 P3 測試核對三組批改、級別紀錄、進步補差額及跨 P3／P5 共用每日額度。只使用原有 7A 虛構學生。`scripts/english-tense-bank.mjs` 及 `scripts/p3-tense-bank.mjs` 是資料庫種子及測試參照，不可在瀏覽器程式中匯入。
 
 更新靜態網站後把新 `dist/` 內容同步到 `docs/`，保留 `docs/.nojekyll`，再推上 main。前端沒有伺服器執行需求。
 

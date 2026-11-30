@@ -451,6 +451,9 @@ export default function Spark() {
       ? t("測試起始積分", "Starting points")
       : e.category === "self_study"
         ? t("自學練習 · ", "Self-study · ") +
+          (e.reason.match(/^p\d+-/)
+            ? e.reason.split("-")[0].toUpperCase() + " · "
+            : "") +
           name(
             data.selfStudy?.exercises.find((x) => x.id === e.reason) ?? {
               zh:
@@ -462,6 +465,9 @@ export default function Spark() {
                     "p5-future": "未來式",
                     "p5-present-perfect": "現在完成式",
                     "p5-mixed-tenses": "混合時態挑戰",
+                    "p3-simple-present": "一般現在式",
+                    "p3-present-continuous": "現在進行式",
+                    "p3-simple-past": "一般過去式",
                   } as Record<string, string>
                 )[e.reason] ?? e.reason,
               en:
@@ -473,6 +479,9 @@ export default function Spark() {
                     "p5-future": "Future tense",
                     "p5-present-perfect": "Present perfect",
                     "p5-mixed-tenses": "Mixed tenses",
+                    "p3-simple-present": "Simple present",
+                    "p3-present-continuous": "Present continuous",
+                    "p3-simple-past": "Simple past",
                   } as Record<string, string>
                 )[e.reason] ?? e.reason,
             },
@@ -899,8 +908,8 @@ export default function Spark() {
                           )
                         : view === "study"
                           ? t(
-                              "P5 英文時態練習，圈出時間線索，累積學習積分。",
-                              "P5 English tenses: circle the time clue and earn learning points.",
+                              "選擇 P3 或 P5 英文時態練習，圈出時間線索，累積學習積分。",
+                              "Choose P3 or P5 English tenses, circle the time clue and earn learning points.",
                             )
                           : view === "gifts"
                             ? t(
