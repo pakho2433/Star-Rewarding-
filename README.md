@@ -2,6 +2,8 @@
 
 糖果色學生獎勵測試系統，GitHub Pages 前端 + Supabase Postgres / Edge Function 後台。訪客不需要 ChatGPT、Vercel 或 GitHub 帳戶。
 
+公開測試網址：https://yuetki1999.github.io/Star-Rewarding-/ 。本 repository 已設定由 main 的 /docs 發佈。
+
 ## 使用
 
 - 選擇「陳老師」：可掃 QR code 或選擇學生，按「學科／行為／活動」自訂加減 1–1000 整數分，選原因並輸入備註。
