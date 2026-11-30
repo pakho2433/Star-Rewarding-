@@ -1,1 +1,89 @@
-# Star-Rewarding-
+# Star Rewarding · 星賞
+
+糖果色學生獎勵測試系統，GitHub Pages 前端 + Supabase Postgres / Edge Function 後台。訪客不需要 ChatGPT、Vercel 或 GitHub 帳戶。
+
+## 使用
+
+- 選擇「陳老師」：可掃 QR code 或選擇學生，按「學科／行為／活動」自訂加減 1–1000 整數分，選原因並輸入備註。
+- 三位虛構學生：林子晴 Chloe Lam（5A / 01）、陳浩然 Ethan Chan（5A / 02）、黃樂瑤 Sophie Wong（5B / 03）。起始積分 120 / 85 / 65；進行測試後數值會改變。
+- 選學生身份：看自己的 QR code、積分紀錄、禮物商店，並用積分兌換禮物及預約領取。
+- 未領取前可取消，自動退回積分及庫存；老師可確認領取。
+- 中英文切換、列印學生卡、下載 QR、CSV 紀錄及 JSON 備份。
+- 老師手機相機掃 QR，連結直接選取學生；相機需要 HTTPS 及授權，也可上傳 QR 圖片。
+
+## 第一次開啟 GitHub Pages
+
+程式已附預先建好的 `docs/`，不必安裝任何開發工具：
+
+1. 開啟此 repository 的 **Settings → Pages**。
+2. Source 選 **Deploy from a branch**。
+3. Branch 選 **main**，Folder 選 **/docs**，按 **Save**。
+4. 等候 GitHub Pages build 完成，再開啟 `https://yuetki1999.github.io/Star-Rewarding-/`。
+
+請以 GitHub Pages 回報的網址為準。資料庫已接駁真實雲端測試專案，並非瀏覽器假資料；毋須填 API key。GitHub Pages 只提供靜態網頁，所有寫入由 Supabase API 驗證及執行。
+
+官方說明：https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+
+## 功能與規則
+
+學科加分：Good participation、Outstanding academic、Great improvement、Homework on time。
+
+行為加分：Helpful、Kindness、Responsibility。活動加分：ECA、Good performance、Award。
+
+三大類亦有減分原因，例如欠交或遲交功課、擾亂、待人不善、遲到、無故缺席和違反活動規則。減分可令餘額為負；餘額不足不能換禮物。
+
+四款測試禮物：30 / 60 / 100 / 150 分。預約時段：往後 21 日的星期一至五 12:30 / 15:30 / 16:00，每時段 3 個名額，全部香港時間。測試領取地點為學校獎勵站，尚未加入學校假期。
+
+加減分及兌換均使用 UUID 防止一般重試重複入帳。資料庫交易同時檢查餘額、庫存及預約名額；取消只退款一次，已領取不可退款。所有加減分及退款保留流水紀錄和時間。
+
+## 測試版帳戶及資料界線
+
+本公開 demo 可自由切換四個測試身份，只可放虛構資料。任何知道網址的人都能以測試老師操作；正式校用前必須以真正學校帳戶取代身份選擇器。
+
+後台會驗證每次 API 的 opaque session，學生身份不能加分或讀取其他學生紀錄。Session 原始值儲存在使用者瀏覽器 localStorage，8 小時到期；資料庫只存 SHA-256 hash，登出會即時撤銷 session。QR token 是學生識別碼，不是登入憑證。
+
+資料表啟用 RLS，撤銷 `anon` / `authenticated` 表及 RPC 權限，只允許 Edge Function 的 server-side service role 呼叫交易函式。程式碼及 GitHub Pages 不含 service role key；此 key 使用 Supabase 內建環境變數。RLS 的「enabled, no policy」資訊提示是本設計的刻意封鎖，不能加開公共讀寫 policies。
+
+Edge Function `verify_jwt=false` 是因為使用獨立的 opaque demo session 驗證，並非免除 API 角色檢查。CORS 只接受正式 GitHub Pages origin 及本機開發網址；CORS 不是身份驗證。
+
+## 長期資料及備份
+
+分數、流水和預約儲存在獨立 Supabase Postgres，無學年自動清除，亦不因 GitHub 重新部署而重置。語言偏好和 session 存瀏覽器，但業務紀錄不靠 localStorage 保存。
+
+老師可手動匯出 JSON 全部紀錄及 CSV 積分紀錄。多年正式運作仍需學校帳戶、按學校／班別授權、管理後台、伺服器分頁、定期異地備份及還原演練；此版本未設定自動備份，不代表終身儲存保證。Supabase 免費測試服務的可用性、配額與停用規則依其方案為準。
+
+原來 ChatGPT Sites 測試版與此版本使用不同後台，沒有自動匯入舊測試流水。
+
+## 開發
+
+Node.js 24：
+
+```sh
+npm ci
+npm run dev
+```
+
+開啟 http://127.0.0.1:5175/。開發代理亦連至這個專用 Supabase 測試資料庫，因此測試會留下紀錄。
+
+```sh
+npm run build
+npm test
+```
+
+28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額及庫存競爭、流水對帳、登出撤銷。測試只准從 localhost 代理執行；勿改為真實學生資料庫。
+
+更新靜態網站後把新 `dist/` 內容同步到 `docs/`，保留 `docs/.nojekyll`，再推上 main。前端沒有伺服器執行需求。
+
+```sh
+node scripts/export-qr.mjs /absolute/output/path https://yuetki1999.github.io/Star-Rewarding-/
+```
+
+腳本產生三個 PNG、三個 SVG 及可列印 HTML，並用 ZXing 解碼核對每個 QR 連結。換 domain 或 repository 名稱後需重新列印 QR。
+
+## 後台部署
+
+`supabase/migrations/20261130082450_initial_student_spark.sql` 是已部署的初始 migration；不要重播或修改，後續變更新增 migration。`supabase/schema.sql` / `scripts/build-migration.mjs` 是初始建構來源。
+
+`supabase/functions/spark-system/index.ts` 為已部署 Edge Function；`lib/api.ts` 指向其公開 URL。更換 Pages owner 時，需要一併更新該函式的 CORS allowlist。正式資料庫不得開放 demo 身份選擇器。
+
+相機功能有圖片解碼及 QR 連結測試；仍需在實際 iPhone / Android 上驗收鏡頭、權限和列印卡掃描距離。
