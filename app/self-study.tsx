@@ -1,0 +1,648 @@
+import { useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Flower2,
+  RotateCcw,
+  Sparkles,
+  Star,
+  Trophy,
+} from "lucide-react";
+import "./self-study.css";
+
+type Exercise = {
+  id: string;
+  zh: string;
+  en: string;
+  kind: string;
+  level: string;
+  descriptionZh: string;
+  descriptionEn: string;
+  questionCount: number;
+  todayPoints: number;
+  todayBest: number | null;
+};
+type Question = {
+  parts: string[];
+  options: string[];
+  answer?: number;
+  indicator?: number;
+  explanationZh?: string;
+  explanationEn?: string;
+};
+type Choice = { option: number | null; indicator: number | null };
+type Attempt = {
+  id: string;
+  exerciseId: string;
+  zh: string;
+  en: string;
+  questions: Question[];
+};
+type Result = Attempt & {
+  answers: { option: number; indicator: number }[];
+  correct: number;
+  total: number;
+  percent: number;
+  targetPoints: number;
+  awardedPoints: number;
+  learningDay: string;
+  submittedAt: string;
+};
+export type StudySummary = {
+  day: string;
+  nextResetAt: string;
+  dailyLimit: number;
+  dailyPoints: number;
+  exercises: Exercise[];
+  recent: {
+    id: string;
+    exerciseId: string;
+    zh: string;
+    en: string;
+    correct: number;
+    total: number;
+    awardedPoints: number;
+    submittedAt: string;
+  }[];
+};
+export type StudyResponse = { studyAttempt?: Attempt; studyResult?: Result };
+type Props = {
+  summary: StudySummary;
+  lang: "zh" | "en";
+  busy: boolean;
+  action: (body: Record<string, unknown>) => Promise<StudyResponse | null>;
+};
+
+export default function SelfStudy({ summary, lang, busy, action }: Props) {
+  const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
+  const [answers, setAnswers] = useState<Choice[]>([]);
+  const [index, setIndex] = useState(0);
+  const [result, setResult] = useState<Result | null>(null);
+  const [notice, setNotice] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const pending = useRef(false);
+  // A retry after a lost response must send exactly the same answers.
+  const submission = useRef<{
+    action: string;
+    attemptId: string;
+    answers: Choice[];
+  } | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const locked = busy || submitting;
+  const remaining = Math.max(0, summary.dailyLimit - summary.dailyPoints);
+  const current = attempt?.questions[index];
+  const answered = answers.filter(
+    (a) => a.option !== null && a.indicator !== null,
+  ).length;
+  const focusHeading = () =>
+    requestAnimationFrame(() => {
+      heading.current?.scrollIntoView({ block: "center" });
+      heading.current?.focus({ preventScroll: true });
+    });
+  async function start(exerciseId: string) {
+    if (pending.current) return;
+    pending.current = true;
+    setSubmitting(true);
+    setNotice("");
+    try {
+      const r = await action({ action: "study_start", exerciseId });
+      if (r?.studyAttempt) {
+        const a = r.studyAttempt;
+        setAttempt(a);
+        setAnswers(a.questions.map(() => ({ option: null, indicator: null })));
+        setIndex(0);
+        setResult(null);
+        submission.current = null;
+        focusHeading();
+      }
+    } finally {
+      pending.current = false;
+      setSubmitting(false);
+    }
+  }
+  async function submit() {
+    if (!attempt || pending.current || answered !== attempt.questions.length)
+      return;
+    pending.current = true;
+    setSubmitting(true);
+    setNotice("");
+    submission.current ??= {
+      action: "study_submit",
+      attemptId: attempt.id,
+      answers: answers.map((a) => ({ ...a })),
+    };
+    try {
+      const r = await action(submission.current);
+      if (r?.studyResult) {
+        setResult(r.studyResult);
+        setAttempt(null);
+        submission.current = null;
+        focusHeading();
+      } else
+        setNotice(
+          t(
+            "如未收到結果，請按「再次取得結果」。這不會重複加分。",
+            "If no result arrives, select ‘Retrieve result again’. This will not add points twice.",
+          ),
+        );
+    } finally {
+      pending.current = false;
+      setSubmitting(false);
+    }
+  }
+  function choose(field: keyof Choice, value: number) {
+    if (locked || submission.current) return;
+    setAnswers((prev) =>
+      prev.map((a, i) => (i === index ? { ...a, [field]: value } : a)),
+    );
+    setNotice("");
+  }
+  function back() {
+    setAttempt(null);
+    setResult(null);
+    setNotice("");
+    submission.current = null;
+    focusHeading();
+  }
+  const rewardRules = (
+    <p className="study-rules">
+      {t(
+        "每題的動詞和時間提示詞均答對才計分。0–2 題正確：0 分 · 3–4 題：1 分 · 5 題全對：2 分。",
+        "A question counts when both the verb and time indicator are correct. 0–2 correct: 0 points · 3–4: 1 point · all 5: 2 points.",
+      )}
+    </p>
+  );
+  return (
+    <section className="study-space">
+      <div className="study-welcome">
+        <div>
+          <span className="study-eyebrow">
+            <Flower2 size={17} /> P5 ENGLISH GARDEN
+          </span>
+          <h2>
+            {t(
+              "每天一小步，英文更進步。",
+              "A little practice. A brighter English journey.",
+            )}
+          </h2>
+          <p>
+            {t(
+              "找出時間線索，讓每個句子用對時態。",
+              "Find the time clue. Make every tense click.",
+            )}
+          </p>
+        </div>
+        <div className="study-daily">
+          <span>
+            <Star size={18} /> {t("今日自學積分", "Today's study points")}
+          </span>
+          <strong>
+            {summary.dailyPoints}
+            <small> / {summary.dailyLimit}</small>
+          </strong>
+          <progress
+            max={summary.dailyLimit}
+            value={summary.dailyPoints}
+            aria-label={t("今日自學積分進度", "Today's study points progress")}
+          />
+          <small>
+            <Clock size={13} /> {summary.day} ·{" "}
+            {t("香港時間午夜重設", "Resets at midnight, Hong Kong time")}
+          </small>
+        </div>
+      </div>
+      {remaining === 0 && (
+        <div className="study-limit" role="status">
+          <Trophy size={21} />
+          <span>
+            {t(
+              "今天已取得 10 分，做得好！仍可繼續練習，明天再來賺分。",
+              "You earned all 10 points today. Well done! Keep practising, and earn more tomorrow.",
+            )}
+          </span>
+        </div>
+      )}
+
+      {!attempt && !result && (
+        <>
+          <div className="study-intro">
+            <div>
+              <h3 ref={heading} tabIndex={-1}>
+                {t("時態練習小徑", "Choose your tense trail")}
+              </h3>
+              <p>
+                {t(
+                  "6 組練習 · 每組 5 題 · 選動詞 + 圈時間提示詞",
+                  "6 exercises · 5 questions each · Choose a verb + circle the time clue",
+                )}
+              </p>
+            </div>
+            <span className="study-badge">
+              <Sparkles size={15} /> {t("每日最多 +10", "Up to +10 daily")}
+            </span>
+          </div>
+          <div className="study-grid">
+            {summary.exercises.map((e, i) => (
+              <article key={e.id} className={"study-card trail-" + i}>
+                <div className="study-card-top">
+                  <span className="study-number">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="study-badge">
+                    P5 · {e.questionCount} {t("題", "questions")}
+                  </span>
+                </div>
+                <h3>{lang === "zh" ? e.zh : e.en}</h3>
+                <span className="study-card-english">
+                  {lang === "zh" ? e.en : "TENSE + TIME INDICATOR"}
+                </span>
+                <p>{lang === "zh" ? e.descriptionZh : e.descriptionEn}</p>
+                <div className="study-card-status">
+                  <span>
+                    {e.todayBest === null
+                      ? t("準備好來挑戰嗎？", "Ready to give it a try?")
+                      : t(
+                          `今日最佳 ${e.todayBest}%`,
+                          `Today's best ${e.todayBest}%`,
+                        )}
+                  </span>
+                  <strong>
+                    <Star size={14} /> {e.todayPoints}/2
+                  </strong>
+                </div>
+                <button
+                  className="button study-start"
+                  disabled={locked}
+                  onClick={() => void start(e.id)}
+                >
+                  {e.todayBest === null
+                    ? t("開始練習", "Start practice")
+                    : t("再練習一次", "Practise again")}
+                  <ArrowRight size={17} />
+                </button>
+              </article>
+            ))}
+          </div>
+          <div className="panel study-how">
+            <BookOpen />
+            <div>
+              <h3>
+                {t(
+                  "用練習，累積每一點進步",
+                  "Let each little improvement count",
+                )}
+              </h3>
+              {rewardRules}
+              <p>
+                {t(
+                  "同一練習每日最多 2 分；重做只補進步差額。全園地每日最多 10 分，達上限仍可練習。",
+                  "Each exercise can earn up to 2 points a day. Retries earn only the improvement difference. The whole garden is capped at 10 points daily; practice stays open.",
+                )}
+              </p>
+            </div>
+          </div>
+          {summary.recent.length > 0 && (
+            <section className="panel study-recent">
+              <h3>{t("我的最近練習", "My recent practice")}</h3>
+              <div>
+                {summary.recent.map((a) => (
+                  <div className="study-recent-row" key={a.id}>
+                    <span className="study-history-icon">
+                      <CheckCircle2 size={19} />
+                    </span>
+                    <span>
+                      <strong>{lang === "zh" ? a.zh : a.en}</strong>
+                      <small>
+                        {new Intl.DateTimeFormat(
+                          lang === "zh" ? "zh-HK" : "en-GB",
+                          {
+                            timeZone: "Asia/Hong_Kong",
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          },
+                        ).format(new Date(a.submittedAt))}
+                      </small>
+                    </span>
+                    <span>
+                      {a.correct}/{a.total}
+                    </span>
+                    <strong className="study-earned">+{a.awardedPoints}</strong>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {attempt && current && (
+        <section className="panel study-quiz">
+          <div className="study-quiz-top">
+            <button
+              className="study-back"
+              disabled={locked || Boolean(submission.current)}
+              onClick={back}
+            >
+              <ArrowLeft size={16} />
+              {t("返回練習小徑", "Back to exercises")}
+            </button>
+            <span className="study-badge">
+              P5 · {lang === "zh" ? attempt.zh : attempt.en}
+            </span>
+          </div>
+          <div className="study-question-heading">
+            <h3 ref={heading} tabIndex={-1}>
+              {t(`第 ${index + 1} 題`, `Question ${index + 1}`)}
+              <span> / {attempt.questions.length}</span>
+            </h3>
+            <span>{t(`已完成 ${answered} 題`, `${answered} completed`)}</span>
+          </div>
+          <div
+            className="study-question-dots"
+            role="group"
+            aria-label={t("跳到題目", "Go to question")}
+          >
+            {attempt.questions.map((_, i) => (
+              <button
+                key={i}
+                disabled={locked}
+                aria-label={t(`第 ${i + 1} 題`, `Question ${i + 1}`)}
+                aria-current={i === index ? "step" : undefined}
+                className={
+                  (i === index ? "current " : "") +
+                  (answers[i].option !== null && answers[i].indicator !== null
+                    ? "done"
+                    : "")
+                }
+                onClick={() => setIndex(i)}
+              >
+                {answers[i].option !== null && answers[i].indicator !== null ? (
+                  <Check size={17} />
+                ) : (
+                  i + 1
+                )}
+              </button>
+            ))}
+          </div>
+          <p className="study-instruction">
+            <Circle size={18} />
+            {t(
+              "1. 點選並圈出句中的時間提示詞",
+              "1. Tap to circle the time indicator",
+            )}
+          </p>
+          <div
+            className="study-sentence"
+            role="group"
+            aria-label={t("圈出時間提示詞", "Circle the time indicator")}
+          >
+            {current.parts.map((part, i) =>
+              part === "_____" ? (
+                <span key={i} className="study-blank">
+                  {answers[index].option === null
+                    ? "_____"
+                    : current.options[answers[index].option!]}
+                </span>
+              ) : (
+                <button
+                  key={i}
+                  aria-pressed={answers[index].indicator === i}
+                  disabled={locked || Boolean(submission.current)}
+                  className={
+                    "study-token " +
+                    (answers[index].indicator === i ? "circled" : "")
+                  }
+                  onClick={() => choose("indicator", i)}
+                >
+                  {part}
+                </button>
+              ),
+            )}
+          </div>
+          <fieldset
+            className="study-options"
+            disabled={locked || Boolean(submission.current)}
+          >
+            <legend>
+              {t("2. 選擇正確的動詞形式", "2. Choose the correct verb form")}
+            </legend>
+            {current.options.map((option, i) => (
+              <label
+                key={i}
+                className={answers[index].option === i ? "selected" : ""}
+              >
+                <input
+                  type="radio"
+                  name={attempt.id + "-" + index}
+                  checked={answers[index].option === i}
+                  onChange={() => choose("option", i)}
+                />
+                <span className="study-option-letter">
+                  {String.fromCharCode(65 + i)}
+                </span>
+                <span>{option}</span>
+                {answers[index].option === i && <CheckCircle2 size={18} />}
+              </label>
+            ))}
+          </fieldset>
+          <div className="study-answer-state" aria-live="polite">
+            {answers[index].indicator === null
+              ? t("尚未圈選時間提示詞", "Circle a time indicator")
+              : t("已圈選時間提示詞", "Time indicator selected")}{" "}
+            ·{" "}
+            {answers[index].option === null
+              ? t("尚未選擇動詞", "Choose a verb")
+              : t("已選擇動詞", "Verb selected")}
+          </div>
+          <div className="study-quiz-footer">
+            <button
+              className="button secondary"
+              disabled={locked || index === 0}
+              onClick={() => setIndex((i) => i - 1)}
+            >
+              <ArrowLeft size={16} />
+              {t("上一題", "Previous")}
+            </button>
+            {index < attempt.questions.length - 1 ? (
+              <button
+                className="button primary"
+                disabled={locked}
+                onClick={() => setIndex((i) => i + 1)}
+              >
+                {t("下一題", "Next")}
+                <ArrowRight size={16} />
+              </button>
+            ) : (
+              <button
+                className="button primary"
+                disabled={locked || answered !== attempt.questions.length}
+                onClick={() => void submit()}
+              >
+                {locked
+                  ? t("正在核算…", "Checking…")
+                  : submission.current
+                    ? t("再次取得結果", "Retrieve result again")
+                    : t("交卷並查看結果", "Submit & see results")}
+                <CheckCircle2 size={17} />
+              </button>
+            )}
+          </div>
+          {index === attempt.questions.length - 1 &&
+            answered !== attempt.questions.length && (
+              <p className="study-form-note">
+                {t(
+                  "請先完成全部 5 題的動詞及時間提示詞，才可交卷。",
+                  "Complete the verb and time indicator for all five questions before submitting.",
+                )}
+              </p>
+            )}
+          {notice && (
+            <p role="alert" className="study-form-note">
+              {notice}
+            </p>
+          )}
+          {rewardRules}
+        </section>
+      )}
+
+      {result && (
+        <section className="study-results">
+          <div className="panel study-result-summary" role="status">
+            <span className="study-result-trophy">
+              {result.correct === 5 ? (
+                <Trophy size={38} />
+              ) : (
+                <Flower2 size={38} />
+              )}
+            </span>
+            <div>
+              <span className="study-eyebrow">
+                {lang === "zh" ? result.zh : result.en}
+              </span>
+              <h3 ref={heading} tabIndex={-1}>
+                {result.correct === 5
+                  ? t(
+                      "全對！你是時態小高手。",
+                      "Perfect! You're a tense superstar.",
+                    )
+                  : result.correct >= 3
+                    ? t(
+                        "合格了，繼續向滿分前進！",
+                        "Passed! Keep growing towards full marks.",
+                      )
+                    : t(
+                        "每次練習，都是進步的開始。",
+                        "Every try is a step forward.",
+                      )}
+              </h3>
+              <p>
+                {t(
+                  `答對 ${result.correct} / ${result.total} 題`,
+                  `${result.correct} / ${result.total} correct`,
+                )}{" "}
+                · <strong>{result.percent}%</strong>
+              </p>
+            </div>
+            <div className="study-result-points">
+              <strong>+{result.awardedPoints}</strong>
+              <span>{t("本次獲得積分", "Points earned this time")}</span>
+            </div>
+          </div>
+          <p className="study-result-note">
+            {result.targetPoints === 0
+              ? t(
+                  "未達 60%，本次不加分。看一看解說，再挑戰一次吧！",
+                  "Below 60%, so no points this time. Read the feedback and try again!",
+                )
+              : result.awardedPoints < result.targetPoints
+                ? t(
+                    "本次已按今日進步差額及每日剩餘額度計分，重做不會重複加分。",
+                    "Points reflect today's improvement difference and remaining daily allowance. Retrying does not earn the same points again.",
+                  )
+                : t(
+                    "積分已存入帳戶，亦可在「積分紀錄」查看。",
+                    "Your points are saved to your account and listed in Points history.",
+                  )}
+          </p>
+          <div className="study-review">
+            {result.questions.map((q, i) => {
+              const choice = result.answers[i],
+                verbRight = choice.option === q.answer,
+                timeRight = choice.indicator === q.indicator;
+              return (
+                <article
+                  className={
+                    "panel study-review-card " +
+                    (verbRight && timeRight ? "correct" : "retry")
+                  }
+                  key={i}
+                >
+                  <div className="study-review-title">
+                    <strong>{t(`第 ${i + 1} 題`, `Question ${i + 1}`)}</strong>
+                    <span>
+                      {verbRight && timeRight
+                        ? t("答對了", "Correct")
+                        : t("再學一點", "Keep learning")}
+                    </span>
+                  </div>
+                  <p className="study-correct-sentence">
+                    {q.parts.map((p, n) => (
+                      <span
+                        key={n}
+                        className={
+                          n === q.indicator
+                            ? "correct-indicator"
+                            : p === "_____"
+                              ? "correct-verb"
+                              : ""
+                        }
+                      >
+                        {p === "_____" ? q.options[q.answer!] : p}{" "}
+                      </span>
+                    ))}
+                  </p>
+                  <p className="study-your-answer">
+                    {t("你的動詞：", "Your verb: ")}
+                    {q.options[choice.option]} {verbRight ? "✓" : "✗"} ·{" "}
+                    {t("你的時間提示詞：", "Your time clue: ")}
+                    {q.parts[choice.indicator]} {timeRight ? "✓" : "✗"}
+                  </p>
+                  <p className="study-explanation">
+                    <BookOpen size={16} />
+                    {lang === "zh" ? q.explanationZh : q.explanationEn}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+          <div className="study-result-actions">
+            <button
+              className="button secondary"
+              disabled={locked}
+              onClick={back}
+            >
+              <ArrowLeft size={17} />
+              {t("返回練習小徑", "Back to exercises")}
+            </button>
+            <button
+              className="button primary"
+              disabled={locked}
+              onClick={() => void start(result.exerciseId)}
+            >
+              <RotateCcw size={17} />
+              {t("再練習一次", "Practise again")}
+            </button>
+          </div>
+        </section>
+      )}
+    </section>
+  );
+}

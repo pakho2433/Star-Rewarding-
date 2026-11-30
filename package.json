@@ -9,7 +9,8 @@
     "preview": "vite preview --host 127.0.0.1 --port 5175",
     "test": "node tests/system-smoke.mjs",
     "test:login": "node tests/pin-login.mjs",
-    "test:avatars": "node tests/avatars.mjs"
+    "test:avatars": "node tests/avatars.mjs",
+    "test:study": "node tests/self-study.mjs"
   },
   "dependencies": {
     "@zxing/browser": "0.2.1",

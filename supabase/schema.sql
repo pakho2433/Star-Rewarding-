@@ -40,10 +40,120 @@ ALTER TABLE public.spark_avatar_items ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.spark_outfits,public.spark_avatar_items FROM PUBLIC,anon,authenticated;
 GRANT ALL ON public.spark_outfits,public.spark_avatar_items TO service_role;
 
-CREATE FUNCTION public.spark_api(p_session text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+-- Private question bank and permanent practice history. Only the server role can access these.
+CREATE TABLE public.spark_study_exercises (
+ id text PRIMARY KEY, profile jsonb NOT NULL, questions jsonb NOT NULL CHECK(jsonb_array_length(questions)=5),
+ sort_order integer NOT NULL UNIQUE, active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE public.spark_study_attempts (
+ id text PRIMARY KEY, student_id text NOT NULL REFERENCES public.spark_students(id),
+ exercise_id text NOT NULL REFERENCES public.spark_study_exercises(id), exercise_profile jsonb NOT NULL,
+ questions jsonb NOT NULL, answers jsonb, correct integer CHECK(correct BETWEEN 0 AND 5),
+ target_points integer CHECK(target_points BETWEEN 0 AND 2), awarded_points integer CHECK(awarded_points BETWEEN 0 AND 2),
+ learning_day date, created_at timestamptz NOT NULL DEFAULT now(), submitted_at timestamptz,
+ CHECK((submitted_at IS NULL AND answers IS NULL AND learning_day IS NULL AND correct IS NULL AND target_points IS NULL AND awarded_points IS NULL)
+   OR (submitted_at IS NOT NULL AND answers IS NOT NULL AND learning_day IS NOT NULL AND correct IS NOT NULL AND target_points IS NOT NULL AND awarded_points IS NOT NULL))
+);
+CREATE UNIQUE INDEX spark_study_pending ON public.spark_study_attempts(student_id,exercise_id) WHERE submitted_at IS NULL;
+CREATE INDEX spark_study_daily ON public.spark_study_attempts(student_id,learning_day,exercise_id) WHERE submitted_at IS NOT NULL;
+CREATE INDEX spark_study_exercise ON public.spark_study_attempts(exercise_id);
+ALTER TABLE public.spark_study_exercises ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.spark_study_attempts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.spark_study_exercises,public.spark_study_attempts FROM PUBLIC,anon,authenticated;
+GRANT ALL ON public.spark_study_exercises,public.spark_study_attempts TO service_role;
+
+CREATE FUNCTION public.spark_study_summary(p_student text) RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT jsonb_build_object(
+  'day',(now() AT TIME ZONE 'Asia/Hong_Kong')::date,
+  'nextResetAt',(((now() AT TIME ZONE 'Asia/Hong_Kong')::date+1)::timestamp AT TIME ZONE 'Asia/Hong_Kong'),
+  'dailyLimit',10,
+  'dailyPoints',coalesce((SELECT sum(awarded_points) FROM public.spark_study_attempts WHERE student_id=p_student AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date),0),
+  'exercises',coalesce((SELECT jsonb_agg(e.profile||jsonb_build_object(
+    'id',e.id,'questionCount',jsonb_array_length(e.questions),
+    'todayPoints',coalesce((SELECT sum(awarded_points) FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=e.id AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date),0),
+    'todayBest', (SELECT max(correct)*100/5 FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=e.id AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date)
+  ) ORDER BY e.sort_order) FROM public.spark_study_exercises e WHERE e.active),'[]'::jsonb),
+  'recent',coalesce((SELECT jsonb_agg(r ORDER BY "submittedAt" DESC,id DESC) FROM (
+    SELECT id,exercise_id AS "exerciseId",exercise_profile->>'zh' AS zh,exercise_profile->>'en' AS en,correct,5 AS total,
+      awarded_points AS "awardedPoints",target_points AS "targetPoints",submitted_at AS "submittedAt",learning_day AS "learningDay"
+    FROM public.spark_study_attempts WHERE student_id=p_student AND submitted_at IS NOT NULL ORDER BY submitted_at DESC,id DESC LIMIT 12
+  ) r),'[]'::jsonb)
+ );
+$$;
+
+CREATE FUNCTION public.spark_study_api(p_student text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE
+ action text:=p_body->>'action'; ex public.spark_study_exercises%ROWTYPE; a public.spark_study_attempts%ROWTYPE;
+ q jsonb; options jsonb; snapshot jsonb:='[]'::jsonb; chosen jsonb; n integer; answer_index integer;
+ correct_count integer:=0; target integer; earned integer; previous integer; award integer;
+ today date:=(now() AT TIME ZONE 'Asia/Hong_Kong')::date;
+BEGIN
+ -- The parent API authenticates p_student and holds the shared write lock.
+ IF action='study_start' THEN
+  SELECT * INTO ex FROM public.spark_study_exercises WHERE id=p_body->>'exerciseId' AND active;
+  IF ex.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_EXERCISE','__http',404); END IF;
+  SELECT * INTO a FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=ex.id AND submitted_at IS NULL;
+  IF a.id IS NULL THEN
+   FOR q IN SELECT value FROM jsonb_array_elements(ex.questions) LOOP
+    SELECT jsonb_agg(value ORDER BY random()) INTO options FROM jsonb_array_elements(q->'options');
+    SELECT ordinality::integer-1 INTO answer_index FROM jsonb_array_elements(options) WITH ORDINALITY WHERE value=q->'options'->(q->>'answer')::integer;
+    snapshot:=snapshot||jsonb_build_array(q||jsonb_build_object('options',options,'answer',answer_index));
+   END LOOP;
+   INSERT INTO public.spark_study_attempts(id,student_id,exercise_id,exercise_profile,questions)
+     VALUES(gen_random_uuid()::text,p_student,ex.id,ex.profile,snapshot) RETURNING * INTO a;
+  END IF;
+  RETURN jsonb_build_object('studyAttempt',a.exercise_profile||jsonb_build_object('id',a.id,'exerciseId',a.exercise_id,
+   'questions',(SELECT jsonb_agg(value-'answer'-'indicator'-'explanationZh'-'explanationEn' ORDER BY ordinality) FROM jsonb_array_elements(a.questions) WITH ORDINALITY)));
+ ELSIF action='study_submit' THEN
+  SELECT * INTO a FROM public.spark_study_attempts WHERE id=p_body->>'attemptId' AND student_id=p_student FOR UPDATE;
+  IF a.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_ATTEMPT','__http',404); END IF;
+  IF a.submitted_at IS NOT NULL THEN
+   IF a.answers IS DISTINCT FROM p_body->'answers' THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409); END IF;
+  ELSE
+   IF jsonb_typeof(p_body->'answers') IS DISTINCT FROM 'array' THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+   IF jsonb_array_length(p_body->'answers')!=jsonb_array_length(a.questions) THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+   FOR n IN 0..jsonb_array_length(a.questions)-1 LOOP
+    q:=a.questions->n; chosen:=p_body->'answers'->n;
+    IF jsonb_typeof(chosen) IS DISTINCT FROM 'object' OR jsonb_typeof(chosen->'option') IS DISTINCT FROM 'number'
+      OR jsonb_typeof(chosen->'indicator') IS DISTINCT FROM 'number' THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+    IF (chosen->>'option') !~ '^[0-3]$' OR (chosen->>'indicator') !~ '^[0-9]{1,2}$' THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+    IF (chosen->>'indicator')::integer>=jsonb_array_length(q->'parts') OR q->'parts'->>((chosen->>'indicator')::integer)='_____' THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+    IF chosen->'option'=q->'answer' AND chosen->'indicator'=q->'indicator' THEN correct_count:=correct_count+1; END IF;
+   END LOOP;
+   target:=CASE WHEN correct_count=5 THEN 2 WHEN correct_count>=3 THEN 1 ELSE 0 END;
+   SELECT coalesce(sum(awarded_points),0) INTO earned FROM public.spark_study_attempts WHERE student_id=p_student AND learning_day=today;
+   SELECT coalesce(sum(awarded_points),0) INTO previous FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=a.exercise_id AND learning_day=today;
+   award:=least(greatest(0,target-previous),greatest(0,10-earned));
+   UPDATE public.spark_study_attempts SET answers=p_body->'answers',correct=correct_count,target_points=target,
+    awarded_points=award,learning_day=today,submitted_at=now() WHERE id=a.id RETURNING * INTO a;
+   IF award>0 THEN
+    INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,note,actor)
+     VALUES('study-'||a.id,p_student,award,'self_study',a.exercise_id,correct_count||'/5 · P5 English · '||(a.exercise_profile->>'en'),p_student);
+    UPDATE public.spark_students SET balance=balance+award WHERE id=p_student;
+   END IF;
+  END IF;
+  RETURN jsonb_build_object('studyResult',a.exercise_profile||jsonb_build_object('id',a.id,'exerciseId',a.exercise_id,
+   'questions',a.questions,'answers',a.answers,'correct',a.correct,'total',5,'percent',a.correct*100/5,
+   'targetPoints',a.target_points,'awardedPoints',a.awarded_points,'learningDay',a.learning_day,'submittedAt',a.submitted_at));
+ END IF;
+ RETURN jsonb_build_object('error','INVALID_ACTION','__http',400);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.spark_study_summary(text),public.spark_study_api(text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.spark_study_summary(text),public.spark_study_api(text,jsonb) TO service_role;
+
+INSERT INTO public.spark_study_exercises(id,profile,questions,sort_order) VALUES
+('p5-simple-present','{"id":"p5-simple-present","zh":"一般現在式","en":"Simple present","kind":"simple-present","level":"P5","descriptionZh":"描述習慣與日常，圈出頻率或時間提示詞。","descriptionEn":"Describe habits and routines. Circle the time indicator."}'::jsonb,'[{"parts":["Tom","_____","his","teeth","every morning."],"options":["brush","brushes","is brushing","brushed"],"answer":1,"indicator":4,"explanationZh":"Every morning 表示每天的習慣；Tom 是第三人稱單數，用 brushes。","explanationEn":"Every morning signals a routine. Tom is singular, so use brushes."},{"parts":["My","sister","usually","_____","to","school","by","bus."],"options":["go","went","goes","is going"],"answer":2,"indicator":2,"explanationZh":"Usually 表示通常；my sister 是第三人稱單數，用 goes。","explanationEn":"Usually describes a habit. Use goes with my sister."},{"parts":["We","_____","football","on Sundays."],"options":["play","played","are playing","will play"],"answer":0,"indicator":3,"explanationZh":"On Sundays 表示每逢星期日的習慣；we 用原形 play。","explanationEn":"On Sundays describes a regular activity. Use play with we."},{"parts":["Ben","often","_____","his","mother","in","the","kitchen."],"options":["help","helped","is helping","helps"],"answer":3,"indicator":1,"explanationZh":"Often 表示經常；Ben 是第三人稱單數，用 helps。","explanationEn":"Often signals a habit. Use helps with Ben."},{"parts":["The","children","sometimes","_____","comics","after","school."],"options":["reads","read","are reading","have read"],"answer":1,"indicator":2,"explanationZh":"Sometimes 表示有時；the children 是複數，用 read。","explanationEn":"Sometimes describes a routine. The children is plural, so use read."}]'::jsonb,1),
+('p5-present-continuous','{"id":"p5-present-continuous","zh":"現在進行式","en":"Present continuous","kind":"present-continuous","level":"P5","descriptionZh":"描述正在發生的事，圈出 now、Look! 等提示詞。","descriptionEn":"Describe actions happening now and spot their time clues."}'::jsonb,'[{"parts":["The","girls","_____","in","the","hall","now."],"options":["dance","danced","are dancing","have danced"],"answer":2,"indicator":6,"explanationZh":"Now 表示正在發生；the girls 是複數，用 are dancing。","explanationEn":"Now signals an action in progress. Use are dancing with the girls."},{"parts":["Look!","The","dog","_____","in","the","garden."],"options":["is running","runs","ran","has run"],"answer":0,"indicator":0,"explanationZh":"Look! 提醒我們觀察正在發生的動作；the dog 用 is running。","explanationEn":"Look! draws attention to an action happening now. Use is running."},{"parts":["I","_____","my","homework","at the moment."],"options":["do","did","have done","am doing"],"answer":3,"indicator":4,"explanationZh":"At the moment 表示此刻；I 用 am doing。","explanationEn":"At the moment means now. Use am doing with I."},{"parts":["Listen!","Someone","_____","at","the","door."],"options":["knocks","is knocking","knocked","will knock"],"answer":1,"indicator":0,"explanationZh":"Listen! 表示留意現在聽到的動作；someone 用 is knocking。","explanationEn":"Listen! points to a sound happening now. Use is knocking."},{"parts":["Dad","_____","dinner","right now."],"options":["cooks","cooked","is cooking","has cooked"],"answer":2,"indicator":3,"explanationZh":"Right now 表示現在正在發生；Dad 用 is cooking。","explanationEn":"Right now signals an action in progress. Use is cooking."}]'::jsonb,2),
+('p5-simple-past','{"id":"p5-simple-past","zh":"一般過去式","en":"Simple past","kind":"simple-past","level":"P5","descriptionZh":"描述已完成的往事，圈出過去時間提示詞。","descriptionEn":"Talk about finished past events and circle the time indicator."}'::jsonb,'[{"parts":["Amy","_____","her","grandma","yesterday."],"options":["visited","visits","is visiting","has visited"],"answer":0,"indicator":4,"explanationZh":"Yesterday 表示昨天，事情已發生，用 visited。","explanationEn":"Yesterday is a finished past time. Use visited."},{"parts":["We","_____","a","film","last night."],"options":["watch","are watching","have watched","watched"],"answer":3,"indicator":4,"explanationZh":"Last night 是昨晚，用 watch 的過去式 watched。","explanationEn":"Last night is in the past. Use watched."},{"parts":["Jack","_____","his","bag","two days ago."],"options":["loses","lost","is losing","has lost"],"answer":1,"indicator":4,"explanationZh":"Two days ago 表示兩天前；lose 的過去式是 lost。","explanationEn":"Two days ago is a finished past time. The past form of lose is lost."},{"parts":["The","children","_____","to","the","beach","last Sunday."],"options":["go","are going","went","have gone"],"answer":2,"indicator":6,"explanationZh":"Last Sunday 表示上星期日；go 的過去式是 went。","explanationEn":"Last Sunday is a past time. Use went."},{"parts":["In 2023,","my","family","_____","to","a","new","flat."],"options":["moved","moves","is moving","has moved"],"answer":0,"indicator":0,"explanationZh":"In 2023 是已過去的指定年份，用 moved。","explanationEn":"In 2023 is a specified finished past time. Use moved."}]'::jsonb,3),
+('p5-future','{"id":"p5-future","zh":"未來式","en":"Future tense","kind":"future","level":"P5","descriptionZh":"用 will 描述未來，圈出未來時間提示詞。","descriptionEn":"Use will to talk about the future and find the time indicator."}'::jsonb,'[{"parts":["We","_____","the","museum","tomorrow."],"options":["visit","visited","have visited","will visit"],"answer":3,"indicator":4,"explanationZh":"Tomorrow 表示明天，這題用 will + 原形動詞。","explanationEn":"Tomorrow is a future time. Use will visit."},{"parts":["Mum","_____","a","new","job","next week."],"options":["started","will start","has started","was starting"],"answer":1,"indicator":5,"explanationZh":"Next week 表示下星期，用 will start。","explanationEn":"Next week is a future time. Use will start."},{"parts":["The","bus","_____","soon."],"options":["arrived","has arrived","will arrive","was arriving"],"answer":2,"indicator":3,"explanationZh":"Soon 表示快將發生，用 will arrive。","explanationEn":"Soon points to an upcoming event. Use will arrive."},{"parts":["I","_____","you","this evening."],"options":["will call","called","have called","was calling"],"answer":0,"indicator":3,"explanationZh":"This evening 在這題表示稍後的晚上，用 will call。","explanationEn":"This evening refers to later in this sentence. Use will call."},{"parts":["Our","team","_____","a","match","next Saturday."],"options":["played","was playing","has played","will play"],"answer":3,"indicator":5,"explanationZh":"Next Saturday 表示下星期六，用 will play。","explanationEn":"Next Saturday is a future time. Use will play."}]'::jsonb,4),
+('p5-present-perfect','{"id":"p5-present-perfect","zh":"現在完成式","en":"Present perfect","kind":"present-perfect","level":"P5","descriptionZh":"練習 have / has + 過去分詞，圈出提示詞。","descriptionEn":"Practise have / has + past participle and circle the clue."}'::jsonb,'[{"parts":["Lily","_____","her","homework","already."],"options":["finishes","has finished","is finishing","will finish"],"answer":1,"indicator":4,"explanationZh":"Already 表示已經完成；Lily 用 has finished。","explanationEn":"Already shows completion before now. Use has finished with Lily."},{"parts":["Mr","Lee","_____","at","this","school","since 2022."],"options":["taught","teaches","has taught","is teaching"],"answer":2,"indicator":6,"explanationZh":"Since 2022 表示從 2022 年持續至今，用 has taught。","explanationEn":"Since 2022 links a starting point to now. Use has taught."},{"parts":["We","_____","in","Hong","Kong","for three years."],"options":["have lived","live","are living","will live"],"answer":0,"indicator":5,"explanationZh":"For three years 表示持續三年至今；we 用 have lived。","explanationEn":"For three years describes a duration continuing to now. Use have lived."},{"parts":["I","_____","my","lunch","yet."],"options":["do not eat","am not eating","will not eat","have not eaten"],"answer":3,"indicator":4,"explanationZh":"Yet 在這題表示到現在仍未完成，用 have not eaten。","explanationEn":"Yet means up to now in this negative sentence. Use have not eaten."},{"parts":["She","has","never","_____","a","horse."],"options":["ride","ridden","rides","riding"],"answer":1,"indicator":2,"explanationZh":"Never 表示從未有這經驗；has 後接 ride 的過去分詞 ridden。","explanationEn":"Never describes an experience up to now. After has, use the past participle ridden."}]'::jsonb,5),
+('p5-mixed-tenses','{"id":"p5-mixed-tenses","zh":"混合時態挑戰","en":"Mixed tenses","kind":"mixed","level":"P5","descriptionZh":"綜合五種時態，先找提示詞，再選動詞。","descriptionEn":"Use the time clue to choose between all five tenses."}'::jsonb,'[{"parts":["My","brother","_____","swimming","every Friday."],"options":["went","is going","will go","goes"],"answer":3,"indicator":4,"explanationZh":"Every Friday 表示習慣，用一般現在式 goes。","explanationEn":"Every Friday signals a habit. Use the present simple goes."},{"parts":["Listen!","The","birds","_____","in","the","tree."],"options":["sang","are singing","sing","have sung"],"answer":1,"indicator":0,"explanationZh":"Listen! 提醒留意正在發生的聲音，用 are singing。","explanationEn":"Listen! points to a sound happening now. Use are singing."},{"parts":["We","_____","a","sandcastle","last weekend."],"options":["build","have built","built","will build"],"answer":2,"indicator":4,"explanationZh":"Last weekend 是已過去的時間；build 的過去式是 built。","explanationEn":"Last weekend is finished. Use the past form built."},{"parts":["Ella","_____","her","cousin","next month."],"options":["will visit","visited","has visited","was visiting"],"answer":0,"indicator":4,"explanationZh":"Next month 表示下個月，用未來式 will visit。","explanationEn":"Next month is in the future. Use will visit."},{"parts":["They","_____","friends","since 2020."],"options":["are","were","will be","have been"],"answer":3,"indicator":3,"explanationZh":"Since 2020 表示由 2020 年持續至今，用 have been。","explanationEn":"Since 2020 connects a starting point to now. Use have been."}]'::jsonb,6);
+
+CREATE OR REPLACE FUNCTION public.spark_api(p_session text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE
  action text:=coalesce(p_body->>'action','read');
- actor_id text; actor_profile jsonb; teacher boolean; result jsonb;
+ actor_id text; actor_profile jsonb; teacher boolean; result jsonb; study_response jsonb:='{}'::jsonb;
  key text:=p_body->>'requestId'; student text:=p_body->>'studentId'; delta integer;
  gift public.spark_gifts%ROWTYPE; booking public.spark_redemptions%ROWTYPE;
  outfit public.spark_outfits%ROWTYPE; item public.spark_avatar_items%ROWTYPE; chosen_style text:=p_body->>'style';
@@ -106,7 +216,11 @@ BEGIN
  SELECT jsonb_agg(to_char(d,'YYYY-MM-DD')||'T'||tm||':00+08:00' ORDER BY d,tm) INTO allowed_slots
  FROM generate_series((now() AT TIME ZONE 'Asia/Hong_Kong')::date+1,(now() AT TIME ZONE 'Asia/Hong_Kong')::date+21,interval '1 day') d
  CROSS JOIN unnest(ARRAY['12:30','15:30','16:00']) tm WHERE extract(isodow FROM d)<6;
- IF action IN ('avatar_save','avatar_buy') THEN
+ IF action IN ('study_start','study_submit') THEN
+  IF teacher THEN RETURN jsonb_build_object('error','FORBIDDEN','__http',403); END IF;
+  study_response:=public.spark_study_api(actor_id,p_body);
+  IF study_response ? 'error' THEN RETURN study_response; END IF;
+ ELSIF action IN ('avatar_save','avatar_buy') THEN
   IF teacher THEN RETURN jsonb_build_object('error','FORBIDDEN','__http',403); END IF;
   IF chosen_style IS NULL OR chosen_style NOT IN ('boy','girl') THEN RETURN jsonb_build_object('error','INVALID_AVATAR','__http',400); END IF;
   SELECT * INTO outfit FROM public.spark_outfits WHERE id=p_body->>'outfitId';
@@ -177,6 +291,7 @@ BEGIN
  ELSIF action NOT IN ('read','login') THEN RETURN jsonb_build_object('error','INVALID_ACTION','__http',400);
  END IF;
  SELECT jsonb_build_object('user',actor_profile,
+ 'selfStudy',CASE WHEN teacher THEN null ELSE public.spark_study_summary(actor_id) END,
  'outfits',(SELECT jsonb_agg(to_jsonb(o) ORDER BY cost,id) FROM public.spark_outfits o),
  'ownedOutfits',coalesce((SELECT jsonb_agg(id ORDER BY id) FROM public.spark_outfits WHERE cost=0 OR EXISTS(SELECT 1 FROM public.spark_avatar_items WHERE student_id=actor_id AND outfit_id=id)),'[]'::jsonb),
  'classes',(SELECT jsonb_agg(id ORDER BY sort_order) FROM public.spark_classes),
@@ -186,9 +301,9 @@ BEGIN
  'gifts',(SELECT jsonb_agg(profile||jsonb_build_object('cost',cost,'stock',stock) ORDER BY cost) FROM public.spark_gifts),
  'slots',(SELECT jsonb_agg(jsonb_build_object('slot',v,'remaining',greatest(0,3-(SELECT count(*) FROM public.spark_redemptions WHERE slot=v AND status!='cancelled'))) ORDER BY v) FROM jsonb_array_elements_text(allowed_slots) v),
  'serverTime',now()) INTO result;
- IF action='export' THEN result:=result||jsonb_build_object('schemaVersion',3,'exportedAt',now(),'avatarItems',(SELECT coalesce(jsonb_agg(to_jsonb(i)),'[]'::jsonb) FROM public.spark_avatar_items i)); END IF;
+ IF action='export' THEN result:=result||jsonb_build_object('schemaVersion',4,'studyAttempts',(SELECT coalesce(jsonb_agg(to_jsonb(a)),'[]'::jsonb) FROM public.spark_study_attempts a),'exportedAt',now(),'avatarItems',(SELECT coalesce(jsonb_agg(to_jsonb(i)),'[]'::jsonb) FROM public.spark_avatar_items i)); END IF;
  IF action='pin_reset' THEN result:=result||jsonb_build_object('issuedPin',p_body->>'newPin'); END IF;
- RETURN result;
+ RETURN result||study_response;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.spark_api(text,jsonb) FROM PUBLIC,anon,authenticated;

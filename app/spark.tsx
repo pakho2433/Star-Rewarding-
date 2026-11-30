@@ -4,6 +4,7 @@ import { apiFetch } from "../lib/api";
 import LoginPanel from "./login-panel";
 import SchoolAvatar, { type AvatarProfile } from "./school-avatar";
 import AvatarWardrobe, { type Outfit } from "./avatar-wardrobe";
+import SelfStudy, { type StudySummary, type StudyResponse } from "./self-study";
 import {
   Award,
   BookOpen,
@@ -39,6 +40,7 @@ import {
   Globe,
   KeyRound,
   Shirt,
+  Flower2,
 } from "lucide-react";
 import {
   identities,
@@ -86,6 +88,7 @@ type Data = {
   slots: { slot: string; remaining: number }[];
   outfits: Outfit[];
   ownedOutfits: string[];
+  selfStudy?: StudySummary | null;
 };
 type Translate = (zh: string, en: string) => string;
 const empty: Data = {
@@ -114,6 +117,22 @@ const errors: Record<string, [string, string]> = {
     "Please choose a valid avatar and outfit",
   ],
   OUTFIT_LOCKED: ["請先購買這套服飾", "Please purchase this outfit first"],
+  INVALID_EXERCISE: [
+    "找不到這份練習，請重新整理。",
+    "Exercise not found. Please refresh.",
+  ],
+  INVALID_ATTEMPT: [
+    "找不到這次練習，請重新開始。",
+    "Practice attempt not found. Please start again.",
+  ],
+  INCOMPLETE_EXERCISE: [
+    "請完成全部動詞和時間提示詞。",
+    "Complete every verb and time indicator.",
+  ],
+  REQUEST_CONFLICT: [
+    "這次操作已提交，請重新整理查看結果。",
+    "This request has already been submitted. Refresh to see the result.",
+  ],
   INSUFFICIENT_POINTS: ["積分不足", "Insufficient points"],
   OUT_OF_STOCK: ["禮物已換完", "Gift is out of stock"],
   SLOT_FULL: ["這個時段已滿，請選另一時段", "This pickup time is full"],
@@ -282,7 +301,8 @@ export default function Spark() {
     if (epoch % 2 !== 0) return;
     try {
       const r = await apiFetch({ cache: "no-store" }),
-        v = (await r.json()) as Data & { error?: string; issuedPin?: string };
+        v = (await r.json()) as Data &
+          StudyResponse & { error?: string; issuedPin?: string };
       if (!r.ok) throw Error();
       if (mutationEpoch.current === epoch) setData(v.user ? v : empty);
     } catch {
@@ -346,7 +366,8 @@ export default function Spark() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }),
-        v = (await r.json()) as Data & { error?: string; issuedPin?: string };
+        v = (await r.json()) as Data &
+          StudyResponse & { error?: string; issuedPin?: string };
       if (!r.ok) {
         const e = errors[v.error ?? ""];
         notify(
@@ -361,7 +382,12 @@ export default function Spark() {
         return null;
       }
       if (body.action !== "export") {
-        const { issuedPin: _issuedPin, ...next } = v;
+        const {
+          issuedPin: _issuedPin,
+          studyAttempt: _studyAttempt,
+          studyResult: _studyResult,
+          ...next
+        } = v;
         setData(next.user ? next : empty);
       }
       return v;
@@ -407,7 +433,10 @@ export default function Spark() {
     },
     ...(teacher
       ? [{ id: "scan", zh: "掃碼加分", en: "Scan & reward", I: QrCode }]
-      : [{ id: "avatar", zh: "我的 Avatar", en: "My avatar", I: Shirt }]),
+      : [
+          { id: "study", zh: "自學園地", en: "Self-study garden", I: Flower2 },
+          { id: "avatar", zh: "我的 Avatar", en: "My avatar", I: Shirt },
+        ]),
     { id: "gifts", zh: "禮物商店", en: "Gift shop", I: Gift },
     { id: "bookings", zh: "領取預約", en: "Pickup bookings", I: CalendarDays },
     { id: "history", zh: "積分紀錄", en: "Points history", I: History },
@@ -420,44 +449,76 @@ export default function Spark() {
   const reasonName = (e: Entry) =>
     e.category === "system"
       ? t("測試起始積分", "Starting points")
-      : e.category === "avatar"
-        ? t("購買服飾 · ", "Outfit purchase · ") +
+      : e.category === "self_study"
+        ? t("自學練習 · ", "Self-study · ") +
           name(
-            data.outfits.find((o) => o.id === e.reason) ?? {
-              zh: e.reason,
-              en: e.reason,
+            data.selfStudy?.exercises.find((x) => x.id === e.reason) ?? {
+              zh:
+                (
+                  {
+                    "p5-simple-present": "一般現在式",
+                    "p5-present-continuous": "現在進行式",
+                    "p5-simple-past": "一般過去式",
+                    "p5-future": "未來式",
+                    "p5-present-perfect": "現在完成式",
+                    "p5-mixed-tenses": "混合時態挑戰",
+                  } as Record<string, string>
+                )[e.reason] ?? e.reason,
+              en:
+                (
+                  {
+                    "p5-simple-present": "Simple present",
+                    "p5-present-continuous": "Present continuous",
+                    "p5-simple-past": "Simple past",
+                    "p5-future": "Future tense",
+                    "p5-present-perfect": "Present perfect",
+                    "p5-mixed-tenses": "Mixed tenses",
+                  } as Record<string, string>
+                )[e.reason] ?? e.reason,
             },
           )
-        : ["redemption", "refund"].includes(e.category)
-          ? t(
-              e.category === "refund" ? "取消退款 · " : "兌換 · ",
-              e.category === "refund" ? "Refund · " : "Redeemed · ",
-            ) + name(data.gifts.find((g) => g.id === e.reason)!)
-          : name(
-              reasons.find((r) => r.id === e.reason) ?? {
+        : e.category === "avatar"
+          ? t("購買服飾 · ", "Outfit purchase · ") +
+            name(
+              data.outfits.find((o) => o.id === e.reason) ?? {
                 zh: e.reason,
                 en: e.reason,
               },
-            );
+            )
+          : ["redemption", "refund"].includes(e.category)
+            ? t(
+                e.category === "refund" ? "取消退款 · " : "兌換 · ",
+                e.category === "refund" ? "Refund · " : "Redeemed · ",
+              ) + name(data.gifts.find((g) => g.id === e.reason)!)
+            : name(
+                reasons.find((r) => r.id === e.reason) ?? {
+                  zh: e.reason,
+                  en: e.reason,
+                },
+              );
   const categoryName = (v: string) =>
     name(
       categories.find((c) => c.id === v) ?? {
         zh:
-          v === "avatar"
-            ? "服飾購買"
-            : v === "system"
-              ? "系統"
-              : v === "refund"
-                ? "退款"
-                : "禮物兌換",
+          v === "self_study"
+            ? "自學園地"
+            : v === "avatar"
+              ? "服飾購買"
+              : v === "system"
+                ? "系統"
+                : v === "refund"
+                  ? "退款"
+                  : "禮物兌換",
         en:
-          v === "avatar"
-            ? "Avatar outfit"
-            : v === "system"
-              ? "System"
-              : v === "refund"
-                ? "Refund"
-                : "Redemption",
+          v === "self_study"
+            ? "Self-study"
+            : v === "avatar"
+              ? "Avatar outfit"
+              : v === "system"
+                ? "System"
+                : v === "refund"
+                  ? "Refund"
+                  : "Redemption",
       },
     );
   function openPoints(s: Student) {
@@ -836,25 +897,30 @@ export default function Spark() {
                             "一點鼓勵，點亮學生的無限可能。",
                             "A little encouragement opens up a world of possibilities.",
                           )
-                        : view === "gifts"
+                        : view === "study"
                           ? t(
-                              "把努力累積的積分，換成喜歡的小禮物。",
-                              "Turn hard-earned points into something you love.",
+                              "P5 英文時態練習，圈出時間線索，累積學習積分。",
+                              "P5 English tenses: circle the time clue and earn learning points.",
                             )
-                          : view === "scan"
+                          : view === "gifts"
                             ? t(
-                                "掃描學生個人 QR code，即可記錄加分或減分。",
-                                "Scan a personal student QR code to adjust points.",
+                                "把努力累積的積分，換成喜歡的小禮物。",
+                                "Turn hard-earned points into something you love.",
                               )
-                            : view === "bookings"
+                            : view === "scan"
                               ? t(
-                                  "每份期待，準時到來。所有時間均為香港時間。",
-                                  "Good things are on their way. All times are Hong Kong time.",
+                                  "掃描學生個人 QR code，即可記錄加分或減分。",
+                                  "Scan a personal student QR code to adjust points.",
                                 )
-                              : t(
-                                  "每一份付出，都是成長的足跡。",
-                                  "Every effort leaves a little mark of growth.",
-                                )}
+                              : view === "bookings"
+                                ? t(
+                                    "每份期待，準時到來。所有時間均為香港時間。",
+                                    "Good things are on their way. All times are Hong Kong time.",
+                                  )
+                                : t(
+                                    "每一份付出，都是成長的足跡。",
+                                    "Every effort leaves a little mark of growth.",
+                                  )}
                     </p>
                   </div>
                   <div className="heading-actions">
@@ -1008,7 +1074,10 @@ export default function Spark() {
                               .filter(
                                 (e) =>
                                   e.delta > 0 &&
-                                  categories.some((c) => c.id === e.category),
+                                  (e.category === "self_study" ||
+                                    categories.some(
+                                      (c) => c.id === e.category,
+                                    )),
                               )
                               .reduce((a, e) => a + e.delta, 0)}
                             <small>{t("分", "pts")}</small>
@@ -1401,6 +1470,15 @@ export default function Spark() {
                     </section>
                   </div>
                 )}
+                {view === "study" && me && !teacher && data.selfStudy && (
+                  <SelfStudy
+                    key={me.id}
+                    summary={data.selfStudy}
+                    lang={lang}
+                    busy={busy}
+                    action={action}
+                  />
+                )}
                 {view === "avatar" && me && !teacher && (
                   <AvatarWardrobe
                     student={me}
@@ -1668,6 +1746,11 @@ export default function Spark() {
                               en: "Redemption",
                             },
                             { id: "refund", zh: "退款", en: "Refund" },
+                            {
+                              id: "self_study",
+                              zh: "自學園地",
+                              en: "Self-study",
+                            },
                             { id: "system", zh: "系統", en: "System" },
                             {
                               id: "avatar",

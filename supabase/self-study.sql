@@ -1,0 +1,101 @@
+-- Private question bank and permanent practice history. Only the server role can access these.
+CREATE TABLE public.spark_study_exercises (
+ id text PRIMARY KEY, profile jsonb NOT NULL, questions jsonb NOT NULL CHECK(jsonb_array_length(questions)=5),
+ sort_order integer NOT NULL UNIQUE, active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE public.spark_study_attempts (
+ id text PRIMARY KEY, student_id text NOT NULL REFERENCES public.spark_students(id),
+ exercise_id text NOT NULL REFERENCES public.spark_study_exercises(id), exercise_profile jsonb NOT NULL,
+ questions jsonb NOT NULL, answers jsonb, correct integer CHECK(correct BETWEEN 0 AND 5),
+ target_points integer CHECK(target_points BETWEEN 0 AND 2), awarded_points integer CHECK(awarded_points BETWEEN 0 AND 2),
+ learning_day date, created_at timestamptz NOT NULL DEFAULT now(), submitted_at timestamptz,
+ CHECK((submitted_at IS NULL AND answers IS NULL AND learning_day IS NULL AND correct IS NULL AND target_points IS NULL AND awarded_points IS NULL)
+   OR (submitted_at IS NOT NULL AND answers IS NOT NULL AND learning_day IS NOT NULL AND correct IS NOT NULL AND target_points IS NOT NULL AND awarded_points IS NOT NULL))
+);
+CREATE UNIQUE INDEX spark_study_pending ON public.spark_study_attempts(student_id,exercise_id) WHERE submitted_at IS NULL;
+CREATE INDEX spark_study_daily ON public.spark_study_attempts(student_id,learning_day,exercise_id) WHERE submitted_at IS NOT NULL;
+CREATE INDEX spark_study_exercise ON public.spark_study_attempts(exercise_id);
+ALTER TABLE public.spark_study_exercises ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.spark_study_attempts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.spark_study_exercises,public.spark_study_attempts FROM PUBLIC,anon,authenticated;
+GRANT ALL ON public.spark_study_exercises,public.spark_study_attempts TO service_role;
+
+CREATE FUNCTION public.spark_study_summary(p_student text) RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT jsonb_build_object(
+  'day',(now() AT TIME ZONE 'Asia/Hong_Kong')::date,
+  'nextResetAt',(((now() AT TIME ZONE 'Asia/Hong_Kong')::date+1)::timestamp AT TIME ZONE 'Asia/Hong_Kong'),
+  'dailyLimit',10,
+  'dailyPoints',coalesce((SELECT sum(awarded_points) FROM public.spark_study_attempts WHERE student_id=p_student AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date),0),
+  'exercises',coalesce((SELECT jsonb_agg(e.profile||jsonb_build_object(
+    'id',e.id,'questionCount',jsonb_array_length(e.questions),
+    'todayPoints',coalesce((SELECT sum(awarded_points) FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=e.id AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date),0),
+    'todayBest', (SELECT max(correct)*100/5 FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=e.id AND learning_day=(now() AT TIME ZONE 'Asia/Hong_Kong')::date)
+  ) ORDER BY e.sort_order) FROM public.spark_study_exercises e WHERE e.active),'[]'::jsonb),
+  'recent',coalesce((SELECT jsonb_agg(r ORDER BY "submittedAt" DESC,id DESC) FROM (
+    SELECT id,exercise_id AS "exerciseId",exercise_profile->>'zh' AS zh,exercise_profile->>'en' AS en,correct,5 AS total,
+      awarded_points AS "awardedPoints",target_points AS "targetPoints",submitted_at AS "submittedAt",learning_day AS "learningDay"
+    FROM public.spark_study_attempts WHERE student_id=p_student AND submitted_at IS NOT NULL ORDER BY submitted_at DESC,id DESC LIMIT 12
+  ) r),'[]'::jsonb)
+ );
+$$;
+
+CREATE FUNCTION public.spark_study_api(p_student text,p_body jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE
+ action text:=p_body->>'action'; ex public.spark_study_exercises%ROWTYPE; a public.spark_study_attempts%ROWTYPE;
+ q jsonb; options jsonb; snapshot jsonb:='[]'::jsonb; chosen jsonb; n integer; answer_index integer;
+ correct_count integer:=0; target integer; earned integer; previous integer; award integer;
+ today date:=(now() AT TIME ZONE 'Asia/Hong_Kong')::date;
+BEGIN
+ -- The parent API authenticates p_student and holds the shared write lock.
+ IF action='study_start' THEN
+  SELECT * INTO ex FROM public.spark_study_exercises WHERE id=p_body->>'exerciseId' AND active;
+  IF ex.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_EXERCISE','__http',404); END IF;
+  SELECT * INTO a FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=ex.id AND submitted_at IS NULL;
+  IF a.id IS NULL THEN
+   FOR q IN SELECT value FROM jsonb_array_elements(ex.questions) LOOP
+    SELECT jsonb_agg(value ORDER BY random()) INTO options FROM jsonb_array_elements(q->'options');
+    SELECT ordinality::integer-1 INTO answer_index FROM jsonb_array_elements(options) WITH ORDINALITY WHERE value=q->'options'->(q->>'answer')::integer;
+    snapshot:=snapshot||jsonb_build_array(q||jsonb_build_object('options',options,'answer',answer_index));
+   END LOOP;
+   INSERT INTO public.spark_study_attempts(id,student_id,exercise_id,exercise_profile,questions)
+     VALUES(gen_random_uuid()::text,p_student,ex.id,ex.profile,snapshot) RETURNING * INTO a;
+  END IF;
+  RETURN jsonb_build_object('studyAttempt',a.exercise_profile||jsonb_build_object('id',a.id,'exerciseId',a.exercise_id,
+   'questions',(SELECT jsonb_agg(value-'answer'-'indicator'-'explanationZh'-'explanationEn' ORDER BY ordinality) FROM jsonb_array_elements(a.questions) WITH ORDINALITY)));
+ ELSIF action='study_submit' THEN
+  SELECT * INTO a FROM public.spark_study_attempts WHERE id=p_body->>'attemptId' AND student_id=p_student FOR UPDATE;
+  IF a.id IS NULL THEN RETURN jsonb_build_object('error','INVALID_ATTEMPT','__http',404); END IF;
+  IF a.submitted_at IS NOT NULL THEN
+   IF a.answers IS DISTINCT FROM p_body->'answers' THEN RETURN jsonb_build_object('error','REQUEST_CONFLICT','__http',409); END IF;
+  ELSE
+   IF jsonb_typeof(p_body->'answers') IS DISTINCT FROM 'array' THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+   IF jsonb_array_length(p_body->'answers')!=jsonb_array_length(a.questions) THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+   FOR n IN 0..jsonb_array_length(a.questions)-1 LOOP
+    q:=a.questions->n; chosen:=p_body->'answers'->n;
+    IF jsonb_typeof(chosen) IS DISTINCT FROM 'object' OR jsonb_typeof(chosen->'option') IS DISTINCT FROM 'number'
+      OR jsonb_typeof(chosen->'indicator') IS DISTINCT FROM 'number' THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+    IF (chosen->>'option') !~ '^[0-3]$' OR (chosen->>'indicator') !~ '^[0-9]{1,2}$' THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+    IF (chosen->>'indicator')::integer>=jsonb_array_length(q->'parts') OR q->'parts'->>((chosen->>'indicator')::integer)='_____' THEN RETURN jsonb_build_object('error','INCOMPLETE_EXERCISE','__http',400); END IF;
+    IF chosen->'option'=q->'answer' AND chosen->'indicator'=q->'indicator' THEN correct_count:=correct_count+1; END IF;
+   END LOOP;
+   target:=CASE WHEN correct_count=5 THEN 2 WHEN correct_count>=3 THEN 1 ELSE 0 END;
+   SELECT coalesce(sum(awarded_points),0) INTO earned FROM public.spark_study_attempts WHERE student_id=p_student AND learning_day=today;
+   SELECT coalesce(sum(awarded_points),0) INTO previous FROM public.spark_study_attempts WHERE student_id=p_student AND exercise_id=a.exercise_id AND learning_day=today;
+   award:=least(greatest(0,target-previous),greatest(0,10-earned));
+   UPDATE public.spark_study_attempts SET answers=p_body->'answers',correct=correct_count,target_points=target,
+    awarded_points=award,learning_day=today,submitted_at=now() WHERE id=a.id RETURNING * INTO a;
+   IF award>0 THEN
+    INSERT INTO public.spark_ledger(id,student_id,delta,category,reason,note,actor)
+     VALUES('study-'||a.id,p_student,award,'self_study',a.exercise_id,correct_count||'/5 · P5 English · '||(a.exercise_profile->>'en'),p_student);
+    UPDATE public.spark_students SET balance=balance+award WHERE id=p_student;
+   END IF;
+  END IF;
+  RETURN jsonb_build_object('studyResult',a.exercise_profile||jsonb_build_object('id',a.id,'exerciseId',a.exercise_id,
+   'questions',a.questions,'answers',a.answers,'correct',a.correct,'total',5,'percent',a.correct*100/5,
+   'targetPoints',a.target_points,'awardedPoints',a.awarded_points,'learningDay',a.learning_day,'submittedAt',a.submitted_at));
+ END IF;
+ RETURN jsonb_build_object('error','INVALID_ACTION','__http',400);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.spark_study_summary(text),public.spark_study_api(text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.spark_study_summary(text),public.spark_study_api(text,jsonb) TO service_role;
