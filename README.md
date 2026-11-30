@@ -8,6 +8,7 @@
 
 - 選擇「劉悅琪老師」：可掃 QR code 或選擇學生，按「學科／行為／活動」自訂加減 1–1000 整數分，選原因並輸入備註。
 - 已建立班別：1A、1B、2A、3B、5A、5B、5C。在「學生名單」按班別篩選；未加入學生的班別仍會顯示。
+- 「列印 QR code」只列印目前班別及搜尋結果。新增學生資料儲存在雲端，不必將名單放進公開程式碼。
 - 三位虛構學生：林子晴 Chloe Lam（5A / 01）、陳浩然 Ethan Chan（5A / 02）、黃樂瑤 Sophie Wong（5B / 03）。起始積分 120 / 85 / 65；進行測試後數值會改變。
 - 選學生身份：看自己的 QR code、積分紀錄、禮物商店，並用積分兌換禮物及預約領取。
 - 未領取前可取消，自動退回積分及庫存；老師可確認領取。
@@ -80,6 +81,8 @@ npm test
 ```sh
 node scripts/export-qr.mjs /absolute/output/path https://yuetki1999.github.io/Star-Rewarding-/
 ```
+
+匯出指定班級可在最後加上本機學生 JSON 陣列路徑，欄位為 `id`, `zh`, `en`, `class`, `no`, `token`。工具會輸出可列印 HTML、個人 PNG / SVG 及 CSV 名冊，並逐一驗證 QR 解碼。
 
 腳本產生三個 PNG、三個 SVG 及可列印 HTML，並用 ZXing 解碼核對每個 QR 連結。換 domain 或 repository 名稱後需重新列印 QR。
 

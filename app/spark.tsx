@@ -817,10 +817,11 @@ export default function Spark() {
                     {teacher && view === "students" && (
                       <button
                         className="button secondary"
-                        onClick={() => setQrCards(data.students)}
+                        disabled={visibleStudents.length === 0}
+                        onClick={() => setQrCards(visibleStudents)}
                       >
                         <QrCode size={18} />
-                        {t("列印學生 QR code", "Print QR cards")}
+                        {filterClass === "all" ? t("列印學生 QR code", "Print QR cards") : `${filterClass} · ${t("列印 QR code", "Print QR cards")}`}
                       </button>
                     )}
                     {view === "history" && (
@@ -1263,7 +1264,7 @@ export default function Spark() {
                         onClick={() => setQrCards(data.students)}
                       >
                         <QrCode size={18} />
-                        {t("顯示 3 張學生卡", "Show all 3 QR cards")}
+                        {t(`顯示 ${data.students.length} 張學生卡`, `Show all ${data.students.length} QR cards`)}
                       </button>
                     </section>
                   </div>
