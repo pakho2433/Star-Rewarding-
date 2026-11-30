@@ -14,12 +14,20 @@ import {
   Trophy,
 } from "lucide-react";
 import "./self-study.css";
+import VocabularyPractice, {
+  VocabularyUnit,
+  type VocabularyAttempt,
+  type VocabularyResult,
+} from "./vocabulary-practice";
 
 type Exercise = {
   id: string;
   zh: string;
   en: string;
   kind: string;
+  family?: string;
+  format?: string;
+  unit?: string;
   level: string;
   descriptionZh: string;
   descriptionEn: string;
@@ -37,6 +45,7 @@ type Question = {
 };
 type Choice = { option: number | null; indicator: number | null };
 type Attempt = {
+  family?: "tense";
   id: string;
   exerciseId: string;
   zh: string;
@@ -73,7 +82,10 @@ export type StudySummary = {
     submittedAt: string;
   }[];
 };
-export type StudyResponse = { studyAttempt?: Attempt; studyResult?: Result };
+export type StudyResponse = {
+  studyAttempt?: Attempt | VocabularyAttempt;
+  studyResult?: Result | VocabularyResult;
+};
 type Props = {
   summary: StudySummary;
   lang: "zh" | "en";
@@ -83,6 +95,7 @@ type Props = {
 
 export default function SelfStudy({ summary, lang, busy, action }: Props) {
   const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  const [vocabulary, setVocabulary] = useState<VocabularyAttempt | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [answers, setAnswers] = useState<Choice[]>([]);
   const [index, setIndex] = useState(0);
@@ -125,6 +138,12 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
       if (r?.studyAttempt) {
         const a = r.studyAttempt;
         setLevel(a.level);
+        if (a.family === "vocabulary") {
+          setVocabulary(a);
+          setAttempt(null);
+          setResult(null);
+          return;
+        }
         setAttempt(a);
         setAnswers(a.questions.map(() => ({ option: null, indicator: null })));
         setIndex(0);
@@ -150,7 +169,7 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
     };
     try {
       const r = await action(submission.current);
-      if (r?.studyResult) {
+      if (r?.studyResult && r.studyResult.family !== "vocabulary") {
         setResult(r.studyResult);
         setAttempt(null);
         submission.current = null;
@@ -184,11 +203,26 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
   const rewardRules = (
     <p className="study-rules">
       {t(
-        "每題的動詞和時間提示詞均答對才計分。0–2 題正確：0 分 · 3–4 題：1 分 · 5 題全對：2 分。",
-        "A question counts when both the verb and time indicator are correct. 0–2 correct: 0 points · 3–4: 1 point · all 5: 2 points.",
+        "時態練習：每題的動詞和時間提示詞均答對才計分。0–2 題正確：0 分 · 3–4 題：1 分 · 5 題全對：2 分。",
+        "Tense exercises: a question counts when both the verb and time indicator are correct. 0–2 correct: 0 points · 3–4: 1 point · all 5: 2 points.",
       )}
     </p>
   );
+  if (vocabulary)
+    return (
+      <VocabularyPractice
+        key={vocabulary.id}
+        initialAttempt={vocabulary}
+        lang={lang}
+        busy={busy}
+        dailyPoints={summary.dailyPoints}
+        action={action}
+        onBack={() => {
+          setVocabulary(null);
+          focusHeading();
+        }}
+      />
+    );
   return (
     <section className="study-space">
       <div className="study-welcome">
@@ -298,12 +332,16 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
             <div className="study-intro">
               <div>
                 <h3 ref={heading} tabIndex={-1}>
-                  {t("時態練習小徑", "Choose your tense trail")}
+                  {t("英文練習小徑", "Choose your English practice")}
                 </h3>
                 <p>
                   {t(
-                    `${selectedLevel} · ${visibleExercises.length} 組練習 · 每組 5 題 · 選動詞 + 圈時間提示詞`,
-                    `${selectedLevel} · ${visibleExercises.length} exercises · 5 questions each · Choose a verb + circle the time clue`,
+                    selectedLevel === "P3"
+                      ? `${selectedLevel} · ${visibleExercises.length} 組時態練習 · 每組 5 題`
+                      : `${selectedLevel} · ${visibleExercises.length} 組練習 · 時態及詞彙，逐步進階`,
+                    selectedLevel === "P3"
+                      ? `${selectedLevel} · ${visibleExercises.length} tense exercises · 5 questions each`
+                      : `${selectedLevel} · ${visibleExercises.length} exercises · Explore tenses and vocabulary`,
                   )}
                 </p>
               </div>
@@ -313,47 +351,57 @@ export default function SelfStudy({ summary, lang, busy, action }: Props) {
             </div>
           )}
           <div className="study-grid">
-            {visibleExercises.map((e, i) => (
-              <article key={e.id} className={"study-card trail-" + i}>
-                <div className="study-card-top">
-                  <span className="study-number">
-                    {String(i + 1).padStart(2, "0")}
+            {visibleExercises
+              .filter((e) => e.family !== "vocabulary")
+              .map((e, i) => (
+                <article key={e.id} className={"study-card trail-" + i}>
+                  <div className="study-card-top">
+                    <span className="study-number">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span className="study-badge">
+                      {e.level} · {e.questionCount} {t("題", "questions")}
+                    </span>
+                  </div>
+                  <h3>{lang === "zh" ? e.zh : e.en}</h3>
+                  <span className="study-card-english">
+                    {lang === "zh" ? e.en : "TENSE + TIME INDICATOR"}
                   </span>
-                  <span className="study-badge">
-                    {e.level} · {e.questionCount} {t("題", "questions")}
-                  </span>
-                </div>
-                <h3>{lang === "zh" ? e.zh : e.en}</h3>
-                <span className="study-card-english">
-                  {lang === "zh" ? e.en : "TENSE + TIME INDICATOR"}
-                </span>
-                <p>{lang === "zh" ? e.descriptionZh : e.descriptionEn}</p>
-                <div className="study-card-status">
-                  <span>
+                  <p>{lang === "zh" ? e.descriptionZh : e.descriptionEn}</p>
+                  <div className="study-card-status">
+                    <span>
+                      {e.todayBest === null
+                        ? t("準備好來挑戰嗎？", "Ready to give it a try?")
+                        : t(
+                            `今日最佳 ${e.todayBest}%`,
+                            `Today's best ${e.todayBest}%`,
+                          )}
+                    </span>
+                    <strong>
+                      <Star size={14} /> {e.todayPoints}/2
+                    </strong>
+                  </div>
+                  <button
+                    className="button study-start"
+                    disabled={locked}
+                    onClick={() => void start(e.id)}
+                  >
                     {e.todayBest === null
-                      ? t("準備好來挑戰嗎？", "Ready to give it a try?")
-                      : t(
-                          `今日最佳 ${e.todayBest}%`,
-                          `Today's best ${e.todayBest}%`,
-                        )}
-                  </span>
-                  <strong>
-                    <Star size={14} /> {e.todayPoints}/2
-                  </strong>
-                </div>
-                <button
-                  className="button study-start"
-                  disabled={locked}
-                  onClick={() => void start(e.id)}
-                >
-                  {e.todayBest === null
-                    ? t("開始練習", "Start practice")
-                    : t("再練習一次", "Practise again")}
-                  <ArrowRight size={17} />
-                </button>
-              </article>
-            ))}
+                      ? t("開始練習", "Start practice")
+                      : t("再練習一次", "Practise again")}
+                    <ArrowRight size={17} />
+                  </button>
+                </article>
+              ))}
           </div>
+          <VocabularyUnit
+            exercises={visibleExercises.filter(
+              (e) => e.family === "vocabulary",
+            )}
+            lang={lang}
+            busy={locked}
+            onStart={(id) => void start(id)}
+          />
           <div className="panel study-how">
             <BookOpen />
             <div>

@@ -554,6 +554,10 @@ export default function Spark() {
               zh:
                 (
                   {
+                    "p5-bk5a-ch5-match": "BK 5A Ch.5 · 圖片配對",
+                    "p5-bk5a-ch5-spell": "BK 5A Ch.5 · 看圖串字",
+                    "p5-bk5a-ch5-cloze": "BK 5A Ch.5 · 圖片提示填空",
+                    "p5-bk5a-ch5-listen": "BK 5A Ch.5 · 聆聽句子填詞",
                     "p5-simple-present": "一般現在式",
                     "p5-present-continuous": "現在進行式",
                     "p5-simple-past": "一般過去式",
@@ -568,6 +572,10 @@ export default function Spark() {
               en:
                 (
                   {
+                    "p5-bk5a-ch5-match": "BK 5A Ch.5 · Read and match",
+                    "p5-bk5a-ch5-spell": "BK 5A Ch.5 · Photo and spelling",
+                    "p5-bk5a-ch5-cloze": "BK 5A Ch.5 · Picture-aided blanks",
+                    "p5-bk5a-ch5-listen": "BK 5A Ch.5 · Listen and fill",
                     "p5-simple-present": "Simple present",
                     "p5-present-continuous": "Present continuous",
                     "p5-simple-past": "Simple past",
@@ -1011,8 +1019,8 @@ export default function Spark() {
                           )
                         : view === "study"
                           ? t(
-                              "完成所屬年級的英文時態練習，圈出時間線索，累積學習積分。",
-                              "Practise English tenses for your year group, circle the time clue and earn learning points.",
+                              "完成所屬年級的英文時態及詞彙練習，累積學習積分。",
+                              "Practise English tenses and vocabulary for your year group and earn learning points.",
                             )
                           : view === "gifts"
                             ? t(

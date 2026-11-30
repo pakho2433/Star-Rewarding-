@@ -41,11 +41,17 @@
 
 學生帳戶、自己的 QR 頁、老師學生名單及掃碼頁均顯示雲端保存的 Avatar。每次開啟掃碼連結均重新讀取，已開啟的掃碼頁在可見時每 10 秒更新，切回頁面亦刷新；更新不會清空正在輸入的 PIN。登入帳戶每 15 秒刷新，老師掃碼視窗使用該學生的最新資料。現有 QR 不需重印。
 
-Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items，髮型及擁有權儲存在 spark_hairstyles / spark_hair_items。相關表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 7 包含髮型與髮色、hairItems、服飾、擁有權、購買流水、自學練習、已下架禮物及午餐朋友加購紀錄。
+Avatar 設定儲存在 spark_students，服飾與擁有權儲存在 spark_outfits / spark_avatar_items，髮型及擁有權儲存在 spark_hairstyles / spark_hair_items。相關表均啟用 RLS、撤銷公共權限，只由受驗證的 API 操作。JSON 備份 schemaVersion 8 包含髮型與髮色、hairItems、服飾、擁有權、購買流水、5 題時態與 10 題詞彙練習、已下架禮物及午餐朋友加購紀錄。
 
 學生登入後可到「自學園地」進入所屬年級的英文時態練習。P3 提供 Simple present、Present continuous、Simple past 三組，使用較短句子及日常詞彙；P5 提供這三種時態，加上 Future tense（will）、Present perfect、Mixed tenses，共六組。合計九組，每組五題。每題須選對動詞並點選圈出正確時間提示詞，才算答對一題。Look! / Listen! 亦作為現在進行式的情境提示。練習及積分紀錄均標示級別，只有 7A 虛構測試班可切換兩級。
 
 每組答對 0–2 題得 0 分，3–4 題（60%–80%）得 1 分，全對得 2 分。同一組每日最多 2 分，重做只補進步差額；P3 與 P5 全部自學練習共用每日合計最多 10 分，按香港時間午夜重設。切換級別不會重設額度。達上限仍可練習及查看逐題解說，但不再加分。跨午夜交卷按交卷當日計算，未交卷內容不發分。
+
+P5「BK 5A · Ch.5 Cooking Lab」另提供圖片配對、看圖串字、圖片提示填空、聆聽句子填詞四款練習，每款 10 題均涵蓋 boil、fry、steam、chop、slice、peel、beat、mix、pour、sprinkle。配對採先選單字再選相片；串字用照片及字數作提示；填空有圖片、句子與單字提示；聆聽有 10 段英語句子錄音、重播及 0.75× 慢速，交卷前不顯示逐字稿。每次開新練習會打亂題序，未完成則恢復原次序。
+
+詞彙練習 0–5 題正確得 0 分、6–9 題得 1 分、10 題全對得 2 分，亦共用每組每日 2 分及全園地每日 10 分上限。伺服器按正確題數及實際總題數判定 60%，忽略客戶端分數；答案忽略大小寫及首尾空格。原有五題時態練習保持相同評分。P3 沒有此詞彙單元，也不能以練習編號直接開啟。
+
+圖片是以內置 image_gen 產生的原創攝影圖集，保存在 `public/cooking/photos.png`；以 CSS 分格展示，不包含課本標籤。10 段錄音為 Windows Microsoft Zira Desktop 英語合成，保存在同資料夾的 sentence-01.wav 至 sentence-10.wav，學生不需要 API key 或瀏覽器語音。完整圖片提示詞與錄音來源見 `public/cooking/asset-notes.txt`。
 
 題目及答案快照存於受保護的 spark_study_exercises / spark_study_attempts。API 依登入學生身份批改，忽略用戶傳入的分數或學生 id；選項每次新練習會打亂。交卷前不下發答案及提示詞位置，交卷後才回傳逐題答案及中英文解說。重試同一份交卷只回傳既有結果，改答案須重新練習。每日上限與積分流水在同一交易及寫入鎖內核算，避免並行交卷重複或超額加分；不合格及零分重做亦永久保留練習紀錄。老師可在積分紀錄篩選「自學園地」，JSON 備份包含全部練習快照。
 
@@ -107,19 +113,22 @@ TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study:p3
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:gifts
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:christmas
 TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:hair
+TEST_CREDENTIALS_FILE=/absolute/private/credentials.json npm run test:study:cooking
 ```
 
 另有 21 項 PIN 測試涵蓋兩種登入、全部學生身份隔離、錯誤班別／QR、登入鎖定、重設及 session 撤銷。測試須提供本機私密 credential JSON（id、role、class、pin），請勿加入 Git。28 項 API 測試涵蓋輸入驗證、角色權限、重試、退款、已領取狀態、並行名額與庫存模式、流水對帳、登出撤銷。25 項禮物測試核對 11 款名稱、價格、不限量、下架保護、兌換與全數退款，以及午餐 400 + 朋友 150 分的後台核算和重試保護。`tests/gift-transactions.sql` 以完整回滾測試下架禮物退款、有限庫存售罄及只有 450 分時可換 400 分午餐、但不可換 550 分朋友方案。測試只用原有 7A 虛構學生，勿改為真實學生資料庫。
 
 聖誕服飾 API 測試在 12 月執行 12 項檢查，包括 3 款價格、永久擁有、並行重複購買與老師 QR 最新造型；只用 7A 的 student-02，會留下有效購買流水。`tests/christmas-transactions.sql` 另以完整回滾執行 17 項月份邊界、非售賣月份拒絕扣分、偽造日期、跨月份換穿及重試檢查，全部測試資料均回滾。
 
-髮型 API 測試有 34 項檢查，涵蓋全部免費及付費款、任意髮色、非法輸入、10 分後台價格、並行重試、永久擁有、身份隔離、舊客戶端相容、QR 最新髮色及 schemaVersion 7 備份。只使用原有 7A 虛構學生，會留下 10 款髮型有效購買流水。`tests/hair-transactions.sql` 的 12 項回滾檢查驗證不足 10 分、未解鎖髮型／服飾組合不會先扣分及私密表權限。
+髮型 API 測試有 34 項檢查，涵蓋全部免費及付費款、任意髮色、非法輸入、10 分後台價格、並行重試、永久擁有、身份隔離、舊客戶端相容、QR 最新髮色及最新格式備份。只使用原有 7A 虛構學生，會留下 10 款髮型有效購買流水。`tests/hair-transactions.sql` 的 12 項回滾檢查驗證不足 10 分、未解鎖髮型／服飾組合不會先扣分及私密表權限。
 
 自學的 25 項 API 測試涵蓋九組題庫、動詞與時間提示詞雙重批改、0 / 1 / 2 分門檻、香港日期、進步補差額、交卷重試、並行每日上限、達上限繼續練習、身份隔離及流水對帳。另有 12 項 P3 測試核對三組批改、級別紀錄、進步補差額及跨 P3／P5 共用每日額度。只使用原有 7A 虛構學生。`scripts/english-tense-bank.mjs` 及 `scripts/p3-tense-bank.mjs` 是資料庫種子及測試參照，不可在瀏覽器程式中匯入。
 
-練習按後台儲存的班級開放：3B 只可見及提交 P3 三組；5A／5B／5C／5Blue 只可見及提交 P5 六組。其他年級暫未開放；原有 7A 虛構測試班保留兩級。`spark_study_levels` 為清單、開題及交卷提供同一個權限判定，請求內偽造 classId／level／studentId 不會改變資格。轉班後舊的跨級待交練習及已交卷重試亦會被拒絕，已存的歷史及分數維持不變。
+練習按後台儲存的班級開放：3B 只可見及提交 P3 三組；5A／5B／5C／5Blue 只可見及提交 P5 六組時態及四組詞彙。其他年級暫未開放；原有 7A 虛構測試班保留兩級共 13 組。`spark_study_levels` 為清單、開題及交卷提供同一個權限判定，請求內偽造 classId／level／studentId 不會改變資格。轉班後舊的跨級待交練習及已交卷重試亦會被拒絕，已存的歷史及分數維持不變。
 
 `npm run test:study:grades` 需設定同一私密 credentials 檔，10 項 API 檢查使用 3B／5Blue 的唯讀清單及被拒絕的跨級請求，不新增真實學生練習。`tests/study-grade-access.sql` 只暫時調整虛構學生 student-02，32 項檢查涵蓋全部班級、轉班待交、跨級重試、後台權限及無副作用；全部異動回滾。
+
+`npm run test:study:cooking` 的 35 項檢查涵蓋四種格式、完整十詞、隱藏答案／逐字稿、保存題序、10 題批改、並行重試、大小寫、年級限制、備份、音訊完整性與圖片格數。只會為 7A 虛構學生新增練習；3B／5Blue 帳號只讀清單及執行被拒絕的跨級請求。`tests/cooking-transactions.sql` 的 23 項回滾測試以暫時虛構學生驗證 5／6／9／10 題門檻、進步補差額及與時態共用每日 10 分。
 
 更新靜態網站後把新 `dist/` 內容同步到 `docs/`，保留 `docs/.nojekyll`，再推上 main。前端沒有伺服器執行需求。
 

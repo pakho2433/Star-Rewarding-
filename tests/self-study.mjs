@@ -111,7 +111,7 @@ try {
   r = await call({ action: "study_start", exerciseId: "missing" }, token);
   check(r.status === 404, "Unknown exercises are rejected");
   check(
-    learner.data.selfStudy.exercises.length === 9 &&
+    learner.data.selfStudy.exercises.length === 13 &&
       !JSON.stringify(learner.data.selfStudy).includes("explanationEn"),
     "Directory includes metadata without answer keys",
   );
@@ -263,7 +263,7 @@ try {
   r = await call({ action: "export" }, adminToken);
   check(
     r.status === 200 &&
-      r.data.schemaVersion === 7 &&
+      r.data.schemaVersion === 8 &&
       Array.isArray(r.data.studyAttempts) &&
       !("studyAttempts" in final.data),
     "Teacher backup includes practice history; student responses exclude school-wide attempts",
