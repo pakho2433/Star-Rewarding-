@@ -661,7 +661,8 @@ export default function Spark() {
                 <p>{t("正在載入成長旅程…", "Loading your growth journey…")}</p>
               </div>
             ) : !data.user ? (
-              <div className="welcome">
+              <div className={"welcome " + (pendingToken ? "qr-welcome" : "")} >
+                {!pendingToken && <>
                 <span className="eyebrow">
                   <Sparkles size={16} />
                   {t("歡迎來到星賞", "WELCOME TO STAR REWARDING")}
@@ -693,6 +694,7 @@ export default function Spark() {
                   <span className="confetti c2">✧</span>
                   <span className="confetti c3">✦</span>
                 </div>
+                </>}
                 <LoginPanel lang={lang} busy={busy} qrToken={pendingToken} onClearQr={()=>{setPendingToken("");history.replaceState({},"",new URL("./",location.href).pathname);}} onLogin={async body=>{
                   const result = await action(body);
                   if(result){setView("overview");if(result.user?.role==='student'){setPendingToken("");history.replaceState({},"",new URL("./",location.href).pathname);}return true;}return false;
@@ -714,8 +716,8 @@ export default function Spark() {
                 {pendingToken && (
                   <div className="info-banner">
                     {t(
-                      "已讀取學生 QR code。請選擇老師身份以加減分。",
-                      "Student QR found. Choose the teacher to adjust points.",
+                      "學生請輸入 PIN 登入；老師可按「老師加減分（免登入）」直接記錄表現。",
+                      "Students: enter your PIN. Teachers: choose no-login points to record performance.",
                     )}
                   </div>
                 )}
@@ -856,7 +858,7 @@ export default function Spark() {
                         </span>
                         <span>
                           {teacher
-                            ? t("測試學生", "Test students")
+                            ? t("學生", "Students")
                             : t("可用積分", "Available points")}
                           <strong>
                             {teacher ? data.students.length : me?.balance}
@@ -1775,8 +1777,8 @@ export default function Spark() {
           <div className="modal-bottom no-print">
             <p>
               {t(
-                "QR code 只識別學生；加減分必須由老師身份操作。",
-                "QR codes identify students. A teacher must adjust points.",
+                "學生登入需 PIN；老師可掃 QR 免登入加減分。",
+                "Students need a PIN. QR point entry is available without login.",
               )}
             </p>
             <button className="button primary" onClick={() => window.print()}>
